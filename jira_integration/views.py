@@ -7,15 +7,19 @@ from datetime import datetime, timezone as dt_timezone
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.http import HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import urlencode
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
 from .models import JiraEvent, JiraTicket
 
 logger = logging.getLogger(__name__)
+
+TICKETS_PER_PAGE = 50
 
 
 def _verify_signature(request):
@@ -241,8 +245,14 @@ def ticket_list(request):
     if selected_statuses:
         tickets = [t for t in tickets if t.status in selected_statuses]
 
+    page_obj = Paginator(tickets, TICKETS_PER_PAGE).get_page(request.GET.get('page'))
+    filter_qs = urlencode([('labels', label) for label in selected_labels] + [('statuses', st) for st in selected_statuses])
+
     return render(request, 'jira_integration/ticket_list.html', {
-        'tickets': tickets,
+        'tickets': page_obj,
+        'page_obj': page_obj,
+        'total_count': page_obj.paginator.count,
+        'filter_qs': filter_qs,
         'all_labels': all_labels,
         'selected_labels': selected_labels,
         'all_statuses': all_statuses,

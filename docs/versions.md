@@ -141,3 +141,4 @@
 | v6.2.3 | Vault Import Keeps Secrets Encrypted in the Session | In progress | [../.claude/v6.2.3.md](../.claude/v6.2.3.md) |
 | v6.2.4 | Sanitize Ticket Descriptions and Escape Contact Channel Headers | In progress | [../.claude/v6.2.4.md](../.claude/v6.2.4.md) |
 | v6.3.0 | Code Smell Cleanup (shared working-time rules, narrower exceptions, settings_hub views package, vault notes tests) | In progress | [../.claude/v6.3.0.md](../.claude/v6.3.0.md) |
+| v6.3.1 | Fix Automations 500 and Jira List Pagination / Mobile Overflow | In progress | [../.claude/v6.3.1.md](../.claude/v6.3.1.md) |
