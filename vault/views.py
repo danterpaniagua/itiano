@@ -381,7 +381,7 @@ def import_confirm(request):
             name=e['name'],
             url=e['url'],
             username=e['username'],
-            notes=e['notes'],
+            encrypted_notes=encrypt_for_user(request.user, e['notes']) if e['notes'] else '',
             encrypted_password=encrypt_for_user(request.user, e['password']) if e['password'] else '',
         )
         cred._changed_by = request.user
