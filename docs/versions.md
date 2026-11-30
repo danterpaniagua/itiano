@@ -135,10 +135,10 @@
 | v6.1.0 | Holidays by Country Do Not Count as Working Time (per-user country, Argentina + Nager.Date sync, one working-day rule, Holidays settings page) | Delivered | [../.claude/v6.1.0.md](../.claude/v6.1.0.md) |
 | v6.2.0 | OpenSpec Adoption (project-local install, config, 18 specs validated against the code, docs synced) | Delivered | [../.claude/v6.2.0.md](../.claude/v6.2.0.md) |
 | v6.2.1 | Fix Vault Import Confirm (notes stored encrypted) | In progress | [../.claude/v6.2.1.md](../.claude/v6.2.1.md) |
-| v6.4.0 | Accessibility and UX Pass (button and field names, real page headings, responsive docs tables) | In progress | [../.claude/v6.4.0.md](../.claude/v6.4.0.md) |
 | v6.2.1 | Fix Vault Import Confirm (notes stored encrypted) | Delivered | [../.claude/v6.2.1.md](../.claude/v6.2.1.md) |
 | v6.2.2 | Fail Startup on Missing or Placeholder SECRET_KEY (DEBUG off) | In progress | [../.claude/v6.2.2.md](../.claude/v6.2.2.md) |
 | v6.2.3 | Vault Import Keeps Secrets Encrypted in the Session | In progress | [../.claude/v6.2.3.md](../.claude/v6.2.3.md) |
 | v6.2.4 | Sanitize Ticket Descriptions and Escape Contact Channel Headers | In progress | [../.claude/v6.2.4.md](../.claude/v6.2.4.md) |
 | v6.3.0 | Code Smell Cleanup (shared working-time rules, narrower exceptions, settings_hub views package, vault notes tests) | In progress | [../.claude/v6.3.0.md](../.claude/v6.3.0.md) |
 | v6.3.1 | Fix Automations 500 and Jira List Pagination / Mobile Overflow | In progress | [../.claude/v6.3.1.md](../.claude/v6.3.1.md) |
+| v6.4.0 | Accessibility and UX Pass (button and field names, real page headings, responsive docs tables) | In progress | [../.claude/v6.4.0.md](../.claude/v6.4.0.md) |
