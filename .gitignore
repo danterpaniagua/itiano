@@ -13,3 +13,5 @@ logs/*.log
 .vscode/
 certs/
 .venv-openspec/
+node_modules/
+.pytest_cache/

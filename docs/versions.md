@@ -153,6 +153,7 @@
 | Version | Title | Status | Link |
 |---|---|---|---|
 | v6.0.0 | MongoDB Replaces PostgreSQL (ObjectId ids, local MongoDB service, legacy data import) | Delivered | [v6/v6.0.0.md](v6/v6.0.0.md) |
-| v6.1.0 | Holidays by Country Do Not Count as Working Time (per-user country, Argentina + Nager.Date sync, one working-day rule, Holidays settings page) | In progress | [../.claude/v6.1.0.md](../.claude/v6.1.0.md) |
+| v6.1.0 | Holidays by Country Do Not Count as Working Time (per-user country, Argentina + Nager.Date sync, one working-day rule, Holidays settings page) | Delivered | [../.claude/v6.1.0.md](../.claude/v6.1.0.md) |
 | v6.2.0 | OpenSpec Adoption (project-local install, config, 18 specs validated against the code, docs synced) | Delivered | [../.claude/v6.2.0.md](../.claude/v6.2.0.md) |
-| v6.2.1 | Fix Vault Import Confirm (notes stored encrypted) | In progress | [../.claude/v6.2.1.md](../.claude/v6.2.1.md) |
+| v6.2.1 | Fix Vault Import Confirm (notes stored encrypted) | Delivered | [../.claude/v6.2.1.md](../.claude/v6.2.1.md) |
+| v6.2.2 | Fail Startup on Missing or Placeholder SECRET_KEY (DEBUG off) | In progress | [../.claude/v6.2.2.md](../.claude/v6.2.2.md) |

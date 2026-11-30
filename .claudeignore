@@ -1,1 +1,10 @@
-docs/
+.venv/
+.venv-openspec/
+__pycache__/
+node_modules/
+staticfiles/
+media/
+data/
+logs/
+certs/
+.env
