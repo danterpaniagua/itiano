@@ -138,3 +138,4 @@
 | v6.4.0 | Accessibility and UX Pass (button and field names, real page headings, responsive docs tables) | In progress | [../.claude/v6.4.0.md](../.claude/v6.4.0.md) |
 | v6.2.1 | Fix Vault Import Confirm (notes stored encrypted) | Delivered | [../.claude/v6.2.1.md](../.claude/v6.2.1.md) |
 | v6.2.2 | Fail Startup on Missing or Placeholder SECRET_KEY (DEBUG off) | In progress | [../.claude/v6.2.2.md](../.claude/v6.2.2.md) |
+| v6.2.3 | Vault Import Keeps Secrets Encrypted in the Session | In progress | [../.claude/v6.2.3.md](../.claude/v6.2.3.md) |
