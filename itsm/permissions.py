@@ -1,7 +1,10 @@
+from django.core.exceptions import ObjectDoesNotExist
+
+
 def get_role(user):
     try:
         return user.userprofile.role
-    except Exception:
+    except ObjectDoesNotExist:
         return None
 
 

@@ -1,3 +1,6 @@
+from cryptography.fernet import InvalidToken
+from django.core.exceptions import ObjectDoesNotExist
+
 from notes.models import Note
 
 
@@ -14,8 +17,8 @@ def get_or_create_clipboard_note(user):
     try:
         entry = user.clipboard
         body = entry.get_decrypted()
-    except Exception:
-        pass
+    except (ObjectDoesNotExist, InvalidToken):
+        pass   # no legacy clipboard row, or it was encrypted with a different key: start empty
 
     return Note.objects.create(
         owner=user,

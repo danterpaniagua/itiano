@@ -1,6 +1,5 @@
 """Tag time report page and its prompt export (v5.21.0): /time/report/."""
 import datetime as dt
-import zoneinfo
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
@@ -13,9 +12,10 @@ from jira_integration.models import JiraTicket
 from notes import system_prompts
 from settings_hub.models import get_app_setting, JiraStatusConfig
 
-from . import tag_report
+from . import tag_report, working_rules
 from .map_views import format_map_date, resolve_range
 from .models import WorkSchedule
+from .user_context import jira_account_id_of
 
 
 def _created_at(payload):
@@ -38,15 +38,9 @@ class _Report:
         schedule, _ = WorkSchedule.objects.get_or_create(user=user)
         self.schedule = schedule
         jira_username = schedule.jira_username.strip() if schedule.jira_username else ''
-        try:
-            jira_account_id = user.userprofile.jira_account_id.strip()
-        except Exception:
-            jira_account_id = ''
+        jira_account_id = jira_account_id_of(user)
         self.jira_account_id, self.jira_username = jira_account_id, jira_username
-        try:
-            self.tz = zoneinfo.ZoneInfo(schedule.timezone) if schedule.timezone else dt.timezone.utc
-        except Exception:
-            self.tz = dt.timezone.utc
+        self.tz = working_rules.schedule_timezone(schedule)
 
         self.now = now or timezone.now()
         (self.range_param, self.start, self.end,

@@ -16,7 +16,7 @@ class TimezoneMiddleware:
                     timezone.activate(zoneinfo.ZoneInfo(schedule.timezone))
                 else:
                     timezone.deactivate()
-            except Exception:
+            except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError):
                 timezone.deactivate()
         else:
             timezone.deactivate()

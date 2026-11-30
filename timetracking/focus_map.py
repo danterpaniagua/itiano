@@ -6,8 +6,8 @@ Exclusive rule (only one ticket owns In Progress time at any instant: the latest
 parent yields to its active child, the previous ticket resumes when the owner leaves), the parent
 envelopes and the "parent not In Progress" alert.
 
-The ownership sweep and the carry-over rule mirror `DailyReportView` (v5.16.0 / v5.18.3); a parity
-test keeps the two in step until the shared time-rules refactor.
+The ownership sweep mirrors `DailyReportView` (v5.16.0); the working-hours and carry-over rules are the shared
+ones in `working_rules` (v6.3.0).
 """
 import datetime as dt
 from collections import defaultdict
@@ -38,53 +38,8 @@ def _is_working_day(schedule, day):
     return working_rules.is_working_day(schedule, day)   # weekday flag and not a holiday (v6.1.0)
 
 
-def working_seconds(schedule, tz, start, end):
-    """Seconds of [start, end] that fall inside the schedule (working days and hours)."""
-    if not schedule or not schedule.start_time or not schedule.end_time:
-        return 0
-    total = 0
-    day = start.astimezone(tz).date()
-    end_day = end.astimezone(tz).date()
-    while day <= end_day:
-        if _is_working_day(schedule, day):
-            work_start = dt.datetime.combine(day, schedule.start_time, tzinfo=tz)
-            work_end = dt.datetime.combine(day, schedule.end_time, tzinfo=tz)
-            lo, hi = max(start, work_start), min(end, work_end)
-            if hi > lo:
-                total += (hi - lo).total_seconds()
-        day += dt.timedelta(days=1)
-    return int(total)
-
-
-def carry_trim(schedule, tz, entered_at, interval):
-    """[lo, hi] minus the overnight zones of a stay carried over from a previous day: from each
-    local day's 00:00 to the first working hour (the whole day when it is not a working day).
-    Returns a list of (lo, hi) pieces. Same rule as the report's `_carry_trim`."""
-    lo, hi = interval
-    if not schedule or not schedule.start_time or not schedule.end_time:
-        return [(lo, hi)]
-    pieces = [(lo, hi)]
-    day = lo.astimezone(tz).date()
-    end_day = hi.astimezone(tz).date()
-    while day <= end_day:
-        day_start = dt.datetime.combine(day, dt.time(), tzinfo=tz)
-        if entered_at < day_start:
-            if _is_working_day(schedule, day):
-                zone = (day_start, dt.datetime.combine(day, schedule.start_time, tzinfo=tz))
-            else:
-                zone = (day_start, day_start + dt.timedelta(days=1))
-            kept = []
-            for a, b in pieces:
-                if zone[1] <= a or zone[0] >= b:
-                    kept.append((a, b))
-                    continue
-                if zone[0] > a:
-                    kept.append((a, zone[0]))
-                if zone[1] < b:
-                    kept.append((zone[1], b))
-            pieces = kept
-        day += dt.timedelta(days=1)
-    return pieces
+working_seconds = working_rules.working_seconds
+carry_trim = working_rules.carry_trim
 
 
 # ---------------------------------------------------------------------------

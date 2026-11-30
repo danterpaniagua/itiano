@@ -1,5 +1,7 @@
 from django_mongodb_backend import transaction
 
+from .permissions import get_role
+
 TRANSITIONS = {
     'new': {
         'assigned': ['agent', 'manager', 'admin'],
@@ -38,9 +40,8 @@ TRANSITION_LABELS = {
 
 
 def get_available_transitions(ticket, user):
-    try:
-        role = user.userprofile.role
-    except Exception:
+    role = get_role(user)
+    if role is None:
         return []
 
     current = ticket.state

@@ -4,7 +4,6 @@ import json
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
-from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
@@ -13,6 +12,8 @@ from jira_integration.models import JiraEvent, JiraTicket
 from settings_hub.models import get_app_setting, JiraStatusConfig
 
 from .models import ReportProject, TimeEntry, WorkSchedule
+from . import working_rules
+from .user_context import jira_account_id_of
 from .working_rules import is_working_day
 
 
@@ -25,10 +26,7 @@ class TimeEntryListView(LoginRequiredMixin, View):
 
         schedule = WorkSchedule.objects.filter(user=request.user).first()
         jira_username = schedule.jira_username.strip() if schedule and schedule.jira_username else ''
-        try:
-            jira_account_id = request.user.userprofile.jira_account_id.strip()
-        except Exception:
-            jira_account_id = ''
+        jira_account_id = jira_account_id_of(request.user)
         active_tickets = []
         if jira_account_id or jira_username:
             _ip_names = list(JiraStatusConfig.objects.filter(
@@ -200,10 +198,7 @@ class DailyReportView(LoginRequiredMixin, View):
 
         schedule, _ = WorkSchedule.objects.get_or_create(user=request.user)
         jira_username = schedule.jira_username.strip() if schedule and schedule.jira_username else ''
-        try:
-            jira_account_id = request.user.userprofile.jira_account_id.strip()
-        except Exception:
-            jira_account_id = ''
+        jira_account_id = jira_account_id_of(request.user)
 
         _jira_configs = list(JiraStatusConfig.objects.all())
         if _jira_configs:
@@ -219,11 +214,7 @@ class DailyReportView(LoginRequiredMixin, View):
             range_param = 'today'
         time_mode = 'overlap' if request.GET.get('time') == 'overlap' else 'exclusive'
         now = timezone.now()
-        import zoneinfo as _zi
-        try:
-            user_tz = _zi.ZoneInfo(schedule.timezone) if schedule and schedule.timezone else dt_module.timezone.utc
-        except Exception:
-            user_tz = dt_module.timezone.utc
+        user_tz = working_rules.schedule_timezone(schedule)
         now_local = now.astimezone(user_tz)
 
         custom_date_from = ''
@@ -307,25 +298,7 @@ class DailyReportView(LoginRequiredMixin, View):
 
 
         def working_seconds_bounds(seg_start, seg_end):
-            if not schedule or not schedule.start_time or not schedule.end_time:
-                return 0
-            try:
-                tz = _zi.ZoneInfo(schedule.timezone) if schedule.timezone else dt_module.timezone.utc
-            except Exception:
-                tz = dt_module.timezone.utc
-            total = 0
-            day = seg_start.astimezone(tz).date()
-            end_day = seg_end.astimezone(tz).date()
-            while day <= end_day:
-                if is_working_day(schedule, day):
-                    work_start = dt_module.datetime.combine(day, schedule.start_time, tzinfo=tz)
-                    work_end = dt_module.datetime.combine(day, schedule.end_time, tzinfo=tz)
-                    overlap_start = max(seg_start, work_start)
-                    overlap_end = min(seg_end, work_end)
-                    if overlap_end > overlap_start:
-                        total += (overlap_end - overlap_start).total_seconds()
-                day += dt_module.timedelta(days=1)
-            return int(total)
+            return working_rules.working_seconds(schedule, user_tz, seg_start, seg_end)
 
         def working_seconds(entered_at, exited_at, ongoing_in_progress=False):
             """Duration of the segment clipped to the ticket owner's WorkSchedule window."""
@@ -334,47 +307,10 @@ class DailyReportView(LoginRequiredMixin, View):
                 return 0
             return working_seconds_bounds(*bounds)
 
-        def _carry_zones(entered_at, lo, hi):
-            """Parts of [lo, hi] that do not count for a stay that began before the local day
-            they fall in (forgotten In Progress overnight): from that day's 00:00 to the first
-            working hour of the schedule, or the whole day when it is not a working day."""
-            if not schedule or not schedule.start_time or not schedule.end_time:
-                return []
-            try:
-                tz = _zi.ZoneInfo(schedule.timezone) if schedule.timezone else dt_module.timezone.utc
-            except Exception:
-                tz = dt_module.timezone.utc
-            zones = []
-            day = lo.astimezone(tz).date()
-            end_day = hi.astimezone(tz).date()
-            while day <= end_day:
-                day_start = dt_module.datetime.combine(day, dt_module.time(), tzinfo=tz)
-                if entered_at < day_start:
-                    if is_working_day(schedule, day):
-                        zones.append((day_start, dt_module.datetime.combine(day, schedule.start_time, tzinfo=tz)))
-                    else:
-                        zones.append((day_start, day_start + dt_module.timedelta(days=1)))
-                day += dt_module.timedelta(days=1)
-            return zones
-
         def _carry_trim(entered_at, intervals):
-            """Intervals of a stay entered at `entered_at`, minus the overnight zones above."""
-            trimmed = []
-            for lo, hi in intervals:
-                pieces = [(lo, hi)]
-                for z_lo, z_hi in _carry_zones(entered_at, lo, hi):
-                    kept = []
-                    for a, b in pieces:
-                        if z_hi <= a or z_lo >= b:
-                            kept.append((a, b))
-                            continue
-                        if z_lo > a:
-                            kept.append((a, z_lo))
-                        if z_hi < b:
-                            kept.append((z_hi, b))
-                    pieces = kept
-                trimmed.extend(pieces)
-            return trimmed
+            """Intervals of a stay entered at `entered_at`, minus the overnight zones (see working_rules.carry_trim)."""
+            return [piece for interval in intervals
+                    for piece in working_rules.carry_trim(schedule, user_tz, entered_at, interval)]
 
         def fmt(seconds):
             seconds = max(0, int(seconds))
@@ -1328,7 +1264,6 @@ class DailyReportView(LoginRequiredMixin, View):
         # Gantt tick strategy: today or single-day custom → hourly; week or multi-day custom → daily; month → every 3 days
         _custom_single_day = (range_param == 'custom' and custom_date_from == custom_date_to)
         _custom_multi_day = (range_param == 'custom' and custom_date_from != custom_date_to)
-        _range_days = max(1, (now - start_dt).days)
 
         gantt_ticks = []
         if range_param == 'today' or _custom_single_day:
@@ -1763,17 +1698,13 @@ class WorkScheduleView(LoginRequiredMixin, View):
 class TicketTimelineView(LoginRequiredMixin, View):
     def get(self, request, issue_key):
         import datetime as dt_module
-        import zoneinfo as _zi
         from collections import defaultdict
         from django.utils import timezone
 
         ticket = get_object_or_404(JiraTicket, issue_key=issue_key)
 
         schedule, _ = WorkSchedule.objects.get_or_create(user=request.user)
-        try:
-            user_tz = _zi.ZoneInfo(schedule.timezone) if schedule and schedule.timezone else _zi.ZoneInfo('UTC')
-        except Exception:
-            user_tz = _zi.ZoneInfo('UTC')
+        user_tz = working_rules.schedule_timezone(schedule)
 
         now = timezone.now()
         today_local = now.astimezone(user_tz).date()
