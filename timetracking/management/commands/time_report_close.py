@@ -1,6 +1,5 @@
 import datetime as dt
 import logging
-import zoneinfo
 
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
@@ -10,8 +9,9 @@ from django.utils import timezone
 
 from notes.models import Note
 from settings_hub.models import AppSetting
-from timetracking import auto_reports
+from timetracking import auto_reports, working_rules
 from timetracking.models import GeneratedTimeReport, WorkSchedule
+from timetracking.user_context import jira_account_id_of
 from timetracking.tag_report_views import _Report, build_prompt_text
 
 logger = logging.getLogger(__name__)
@@ -62,18 +62,12 @@ class Command(BaseCommand):
 
     def _run_user(self, user, settings, backfill, today_override, dry_run):
         result = {'created': 0, 'empty': 0, 'skipped': 0}
-        try:
-            jira_account_id = user.userprofile.jira_account_id.strip()
-        except Exception:
-            jira_account_id = ''
+        jira_account_id = jira_account_id_of(user)
         schedule = WorkSchedule.objects.filter(user=user).first()
         jira_username = schedule.jira_username.strip() if schedule and schedule.jira_username else ''
         if not (jira_account_id or jira_username):
             return result
-        try:
-            tz = zoneinfo.ZoneInfo(schedule.timezone) if schedule and schedule.timezone else dt.timezone.utc
-        except Exception:
-            tz = dt.timezone.utc
+        tz = working_rules.schedule_timezone(schedule)
         today = today_override or timezone.now().astimezone(tz).date()
 
         for period in auto_reports.periods_for(settings, today, backfill):

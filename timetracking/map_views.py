@@ -1,7 +1,6 @@
 """In Progress map page (v5.18.4): /time/map/."""
 import datetime as dt
 import re
-import zoneinfo
 from functools import partial
 
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -14,8 +13,9 @@ from jira_integration.event_data import events_for
 from jira_integration.models import JiraTicket
 from settings_hub.models import get_app_setting, JiraStatusConfig
 
-from . import focus_map, ip_map
+from . import focus_map, ip_map, working_rules
 from .models import WorkSchedule
+from .user_context import jira_account_id_of
 
 MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 _DATE_RE = re.compile(r'^(\d{1,2})/([A-Za-z]{3})/(\d{4})$')
@@ -78,14 +78,8 @@ class TimeMapView(LoginRequiredMixin, View):
     def get(self, request):
         schedule, _ = WorkSchedule.objects.get_or_create(user=request.user)
         jira_username = schedule.jira_username.strip() if schedule.jira_username else ''
-        try:
-            jira_account_id = request.user.userprofile.jira_account_id.strip()
-        except Exception:
-            jira_account_id = ''
-        try:
-            tz = zoneinfo.ZoneInfo(schedule.timezone) if schedule.timezone else dt.timezone.utc
-        except Exception:
-            tz = dt.timezone.utc
+        jira_account_id = jira_account_id_of(request.user)
+        tz = working_rules.schedule_timezone(schedule)
 
         now = timezone.now()
         range_param, start_dt, end_dt, from_text, to_text, range_error = resolve_range(request.GET, tz, now)

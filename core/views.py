@@ -18,7 +18,6 @@ def dashboard(request):
     from vault.models import Credential
     from notes.models import Note
     from contacts.models import Contact
-    from timetracking.models import TimeEntry
     itsm_count = Ticket.objects.exclude(state__in=['closed', 'cancelled']).count()
     jira_count = JiraTicket.objects.count()
     automations_count = Trigger.objects.filter(is_active=True).count()
@@ -28,26 +27,20 @@ def dashboard(request):
     from django.utils import timezone as dj_tz
     from jira_integration.models import JiraEvent
     from timetracking.models import WorkSchedule
-    import zoneinfo as _zi
     import datetime as _dt
+    from timetracking import working_rules
+    from timetracking.user_context import jira_account_id_of
 
-    from core.models import UserProfile
     schedule = WorkSchedule.objects.filter(user=request.user).first()
     jira_username = schedule.jira_username.strip() if schedule and schedule.jira_username else ''
-    try:
-        jira_account_id = request.user.userprofile.jira_account_id.strip()
-    except Exception:
-        jira_account_id = ''
+    jira_account_id = jira_account_id_of(request.user)
 
     today_ip_hours = 0.0
     weekly_ip_hours = 0.0
 
     if jira_account_id or jira_username:
         now = dj_tz.now()
-        try:
-            user_tz = _zi.ZoneInfo(schedule.timezone) if schedule and schedule.timezone else _dt.timezone.utc
-        except Exception:
-            user_tz = _dt.timezone.utc
+        user_tz = working_rules.schedule_timezone(schedule)
         now_local = now.astimezone(user_tz)
         today_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(_dt.timezone.utc)
         week_start = (now_local - _dt.timedelta(days=now_local.weekday())).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(_dt.timezone.utc)
