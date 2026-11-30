@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load contact_filters %}
 {% block title %}{{ contact.full_name }} – Contacts{% endblock %}
 
 {% block content %}
@@ -72,7 +73,7 @@
                     {% if ch.type == 'post' %}
                     <button class="btn btn-outline-info btn-sm me-1 btn-test-channel"
                             data-url="{% url 'channel-test' contact.pk ch.pk %}"
-                            data-headers="{{ ch.headers|safe }}"
+                            data-headers="{{ ch.headers|to_json }}"
                             data-body="{{ ch.body }}"
                             title="Test">
                         <i class="bi bi-play"></i>
@@ -117,7 +118,7 @@
                     {% if ch.type == 'post' %}
                     <button class="btn btn-outline-info btn-sm btn-test-channel"
                             data-url="{% url 'channel-test' contact.pk ch.pk %}"
-                            data-headers="{{ ch.headers|safe }}"
+                            data-headers="{{ ch.headers|to_json }}"
                             data-body="{{ ch.body }}"
                             title="Test">
                         <i class="bi bi-play"></i>
