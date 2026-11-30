@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v6.4.0 mobile layout mockup (fake data)</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+  body { background: #e9ecef; }
+  .phone { width: 390px; max-width: 100%; background: #f8f9fa; border: 1px solid #adb5bd; border-radius: 14px; overflow: hidden; }
+  .phone .bar { background: #212529; color: #fff; padding: .7rem 1rem; font-weight: 700; }
+  .phone .body { padding: .75rem; }
+  .tag { font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; }
+  .pair { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; }
+  .variant h6 { margin: 0 0 .4rem; }
+  /* 1: tap target */
+  .pill-today .form-check-input { width: 1rem; height: 1rem; }
+  .pill-after { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .9rem; border: 1px solid #ced4da; border-radius: 999px; background: #fff; cursor: pointer; }
+  .pill-after:has(input:checked) { border-color: #0d6efd; background: #e7f1ff; }
+  .pill-after input { width: 1.1rem; height: 1.1rem; }
+</style>
+</head>
+<body>
+<div class="container-fluid py-4">
+  <h4 class="mb-1">v6.4.0 — mobile layout mockup</h4>
+  <p class="text-muted">Fake data. Left = today, right = proposed. Phone width 390 px. Nothing here is wired to the app.</p>
+
+  <!-- 1. TAP TARGETS -->
+  <h5 class="mt-4">1. Tap targets (working days, switches)</h5>
+  <div class="pair">
+    <div class="variant">
+      <h6><span class="badge text-bg-secondary tag">Today</span></h6>
+      <div class="phone"><div class="bar">Itiano</div><div class="body">
+        <label class="form-label fw-semibold">Working days</label>
+        <div class="d-flex flex-wrap gap-2 pill-today">
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="t-mon" checked><label class="form-check-label" for="t-mon">Monday</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="t-tue" checked><label class="form-check-label" for="t-tue">Tuesday</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="t-wed" checked><label class="form-check-label" for="t-wed">Wednesday</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="t-sat"><label class="form-check-label" for="t-sat">Saturday</label></div>
+        </div>
+        <div class="form-text mt-2">Checkbox is 16 × 16 px; only the box and its text are tappable.</div>
+      </div></div>
+    </div>
+    <div class="variant">
+      <h6><span class="badge text-bg-primary tag">Proposed</span></h6>
+      <div class="phone"><div class="bar">Itiano</div><div class="body">
+        <label class="form-label fw-semibold">Working days</label>
+        <div class="d-flex flex-wrap gap-2">
+          <label class="pill-after"><input type="checkbox" checked> Monday</label>
+          <label class="pill-after"><input type="checkbox" checked> Tuesday</label>
+          <label class="pill-after"><input type="checkbox" checked> Wednesday</label>
+          <label class="pill-after"><input type="checkbox"> Saturday</label>
+        </div>
+        <div class="form-text mt-2">Whole pill is the touch area (44 px tall); selected days are tinted.</div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- 2. DASHBOARD -->
+  <h5 class="mt-5">2. Dashboard cards (phones)</h5>
+  <div class="pair">
+    <div class="variant">
+      <h6><span class="badge text-bg-secondary tag">Today</span> one card per row (11 screens of scrolling)</h6>
+      <div class="phone"><div class="bar">Itiano</div><div class="body">
+        <h1 class="h5 mb-3">Dashboard</h1>
+        <div class="card mb-3"><div class="card-body"><h6 class="card-title text-muted">Tickets</h6><div class="fs-2 fw-bold">1026</div><small class="text-muted">Open tickets</small></div><div class="card-footer small">View all tickets →</div></div>
+        <div class="card mb-3"><div class="card-body"><h6 class="card-title text-muted">Jira Integration</h6><div class="fs-2 fw-bold">1198</div><small class="text-muted">Tickets received from Jira</small></div><div class="card-footer small">View Jira tickets →</div></div>
+        <div class="card mb-3"><div class="card-body"><h6 class="card-title text-muted">Notes</h6><div class="fs-2 fw-bold">1</div><small class="text-muted">Your notes</small></div><div class="card-footer small">Open Notes →</div></div>
+      </div></div>
+    </div>
+    <div class="variant">
+      <h6><span class="badge text-bg-primary tag">Proposed</span> count cards two per row; wide cards stay full width</h6>
+      <div class="phone"><div class="bar">Itiano</div><div class="body">
+        <h1 class="h5 mb-3">Dashboard</h1>
+        <div class="row g-2">
+          <div class="col-6"><div class="card h-100"><div class="card-body py-2"><h6 class="card-title text-muted small mb-1">Tickets</h6><div class="fs-3 fw-bold">1026</div><small class="text-muted">Open</small></div><div class="card-footer small py-1">View all →</div></div></div>
+          <div class="col-6"><div class="card h-100"><div class="card-body py-2"><h6 class="card-title text-muted small mb-1">Jira</h6><div class="fs-3 fw-bold">1198</div><small class="text-muted">Received</small></div><div class="card-footer small py-1">View →</div></div></div>
+          <div class="col-6"><div class="card h-100"><div class="card-body py-2"><h6 class="card-title text-muted small mb-1">Notes</h6><div class="fs-3 fw-bold">1</div><small class="text-muted">Yours</small></div><div class="card-footer small py-1">Open →</div></div></div>
+          <div class="col-6"><div class="card h-100"><div class="card-body py-2"><h6 class="card-title text-muted small mb-1">Contacts</h6><div class="fs-3 fw-bold">1</div><small class="text-muted">Registered</small></div><div class="card-footer small py-1">Manage →</div></div></div>
+          <div class="col-12"><div class="card"><div class="card-body py-2"><h6 class="card-title text-muted small mb-1">Time Tracking <small>(In Progress)</small></h6><div class="d-flex gap-4"><div><span class="fs-3 fw-bold">0.0h</span><br><small class="text-muted">Today</small></div><div><span class="fs-3 fw-bold">0.0h</span><br><small class="text-muted">This week</small></div></div></div><div class="card-footer small py-1">View report →</div></div></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- 3. TIME CURRENT TOOLBAR -->
+  <h5 class="mt-5">3. Time “Current” toolbar (phones)</h5>
+  <div class="pair">
+    <div class="variant">
+      <h6><span class="badge text-bg-secondary tag">Today</span> 5 rows of controls before any content</h6>
+      <div class="phone"><div class="bar">Itiano</div><div class="body">
+        <h1 class="h5"><i class="bi bi-bar-chart"></i> Current</h1>
+        <div class="d-flex flex-wrap gap-2 mb-2">
+          <div class="btn-group btn-group-sm"><button class="btn btn-primary">Today</button><button class="btn btn-outline-secondary">Week</button><button class="btn btn-outline-secondary">Month</button></div>
+          <input type="date" class="form-control form-control-sm" style="width:auto" aria-label="From date"> –
+          <input type="date" class="form-control form-control-sm" style="width:auto" aria-label="To date">
+          <button class="btn btn-sm btn-outline-secondary" title="Apply" aria-label="Apply"><i class="bi bi-calendar-range"></i></button>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><small>Time:</small>
+          <div class="btn-group btn-group-sm"><button class="btn btn-outline-secondary">Overlap</button><button class="btn btn-primary">Exclusive</button></div>
+          <a class="btn btn-sm btn-outline-secondary"><i class="bi bi-diagram-3"></i> In Progress Map</a></div>
+        <div class="d-flex flex-wrap gap-2 mb-2"><a class="btn btn-sm btn-outline-secondary"><i class="bi bi-tags"></i> Time Report</a><a class="btn btn-sm btn-outline-secondary"><i class="bi bi-list"></i> All Entries</a></div>
+        <div class="btn-group btn-group-sm mb-2"><button class="btn btn-outline-secondary">Off</button><button class="btn btn-primary">1m</button><button class="btn btn-outline-secondary">5m</button><button class="btn btn-outline-secondary">10m</button></div>
+        <div class="card"><div class="card-header fw-bold">In Progress <span class="badge text-bg-primary">now</span></div><div class="card-body text-center text-muted">No tickets in progress.</div></div>
+      </div></div>
+    </div>
+    <div class="variant">
+      <h6><span class="badge text-bg-primary tag">Proposed</span> range stays visible, the rest folds into “Filters”</h6>
+      <div class="phone"><div class="bar">Itiano</div><div class="body">
+        <h1 class="h5"><i class="bi bi-bar-chart"></i> Current</h1>
+        <div class="d-flex flex-wrap gap-2 mb-2 align-items-center">
+          <div class="btn-group btn-group-sm"><button class="btn btn-primary">Today</button><button class="btn btn-outline-secondary">Week</button><button class="btn btn-outline-secondary">Month</button></div>
+          <button class="btn btn-sm btn-outline-secondary ms-auto" data-bs-toggle="collapse" data-bs-target="#filters-demo" aria-expanded="false"><i class="bi bi-sliders"></i> Filters <span class="badge text-bg-secondary">Exclusive · 1m</span></button>
+        </div>
+        <div class="collapse" id="filters-demo">
+          <div class="card card-body mb-2 p-2">
+            <div class="d-flex flex-wrap gap-2 mb-2 align-items-center">
+              <input type="date" class="form-control form-control-sm" style="width:auto" aria-label="From date"> –
+              <input type="date" class="form-control form-control-sm" style="width:auto" aria-label="To date">
+              <button class="btn btn-sm btn-outline-secondary" title="Apply" aria-label="Apply"><i class="bi bi-calendar-range"></i></button>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><small>Time:</small>
+              <div class="btn-group btn-group-sm"><button class="btn btn-outline-secondary">Overlap</button><button class="btn btn-primary">Exclusive</button></div></div>
+            <div class="d-flex flex-wrap gap-2 align-items-center"><small>Refresh:</small>
+              <div class="btn-group btn-group-sm"><button class="btn btn-outline-secondary">Off</button><button class="btn btn-primary">1m</button><button class="btn btn-outline-secondary">5m</button><button class="btn btn-outline-secondary">10m</button></div></div>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mb-2"><a class="btn btn-sm btn-outline-secondary"><i class="bi bi-diagram-3"></i> Map</a><a class="btn btn-sm btn-outline-secondary"><i class="bi bi-tags"></i> Report</a><a class="btn btn-sm btn-outline-secondary"><i class="bi bi-list"></i> Entries</a></div>
+        <div class="card"><div class="card-header fw-bold">In Progress <span class="badge text-bg-primary">now</span></div><div class="card-body text-center text-muted">No tickets in progress.</div></div>
+        <div class="form-text mt-2">Tap “Filters” to try it. The badge always shows the active mode and refresh rate, so nothing is hidden silently.</div>
+      </div></div>
+    </div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

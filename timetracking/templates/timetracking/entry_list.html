@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <h5 class="mb-0 me-auto"><i class="bi bi-clock-history"></i> Time Tracking</h5>
+    <h1 class="h5 mb-0 me-auto"><i class="bi bi-clock-history"></i> Time Tracking</h1>
     <a href="{% url 'timetracking-current' %}" class="btn btn-sm btn-outline-secondary">
         <i class="bi bi-bar-chart"></i> Current
     </a>
@@ -116,13 +116,13 @@
             <td class="text-nowrap fw-semibold">{{ entry.hours_display }}</td>
             <td class="text-muted small" style="max-width:300px">{{ entry.activity|truncatechars:80 }}</td>
             <td class="text-end text-nowrap">
-                <a href="{% url 'timetracking-edit' entry.pk %}" class="btn btn-sm btn-outline-secondary me-1">
+                <a href="{% url 'timetracking-edit' entry.pk %}" class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit">
                     <i class="bi bi-pencil"></i>
                 </a>
                 <form method="post" action="{% url 'timetracking-delete' entry.pk %}"
                       class="d-inline" onsubmit="return confirm('Delete this entry?')">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete">
                         <i class="bi bi-trash"></i>
                     </button>
                 </form>
@@ -148,13 +148,13 @@
                     <div class="text-muted small mt-1">{{ entry.activity|truncatechars:100 }}</div>
                 </div>
                 <div class="d-flex gap-1 flex-shrink-0">
-                    <a href="{% url 'timetracking-edit' entry.pk %}" class="btn btn-sm btn-outline-secondary">
+                    <a href="{% url 'timetracking-edit' entry.pk %}" class="btn btn-sm btn-outline-secondary" title="Edit" aria-label="Edit">
                         <i class="bi bi-pencil"></i>
                     </a>
                     <form method="post" action="{% url 'timetracking-delete' entry.pk %}"
                           onsubmit="return confirm('Delete?')">
                         {% csrf_token %}
-                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete">
                             <i class="bi bi-trash"></i>
                         </button>
                     </form>

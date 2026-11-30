@@ -6,7 +6,7 @@
     <a href="#" onclick="history.back(); return false;" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-arrow-left"></i> Back
     </a>
-    <h5 class="mb-0 me-auto">Notifications</h5>
+    <h1 class="h5 mb-0 me-auto">Notifications</h1>
     {% if unread_notifications_count %}
     <form method="post" action="{% url 'notifications-mark-all-read' %}" class="m-0">
         {% csrf_token %}

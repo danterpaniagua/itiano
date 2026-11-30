@@ -2,10 +2,10 @@
 {% block title %}Dashboard – Itiano{% endblock %}
 
 {% block content %}
-<h5 class="mb-3">Dashboard</h5>
+<h1 class="h5 mb-3">Dashboard</h1>
 
 <div class="row g-3">
-    <div class="col-12 col-md-6">
+    <div class="col-6 col-md-6">
         <a href="{% url 'ticket-list' %}" class="text-decoration-none">
             <div class="card h-100">
                 <div class="card-body">
@@ -18,7 +18,7 @@
         </a>
     </div>
 
-    <div class="col-12 col-md-6">
+    <div class="col-6 col-md-6">
         <a href="{% url 'jira-ticket-list' %}" class="text-decoration-none">
             <div class="card h-100">
                 <div class="card-body">
@@ -31,7 +31,7 @@
         </a>
     </div>
 
-    <div class="col-12 col-md-6">
+    <div class="col-6 col-md-6">
         <a href="{% url 'vault-list' %}" class="text-decoration-none">
             <div class="card h-100">
                 <div class="card-body">
@@ -44,7 +44,7 @@
         </a>
     </div>
 
-    <div class="col-12 col-md-6">
+    <div class="col-6 col-md-6">
         <a href="{% url 'clipboard' %}" class="text-decoration-none">
             <div class="card h-100">
                 <div class="card-body">
@@ -57,7 +57,7 @@
         </a>
     </div>
 
-    <div class="col-12 col-md-6">
+    <div class="col-6 col-md-6">
         <a href="{% url 'notes-list' %}" class="text-decoration-none">
             <div class="card h-100">
                 <div class="card-body">
@@ -70,7 +70,7 @@
         </a>
     </div>
 
-    <div class="col-12 col-md-6">
+    <div class="col-6 col-md-6">
         <a href="{% url 'notifications-list' %}" class="text-decoration-none">
             <div class="card h-100">
                 <div class="card-body">
@@ -108,7 +108,7 @@
     </div>
 
     {% if request.user.is_staff %}
-    <div class="col-12 col-md-6">
+    <div class="col-6 col-md-6">
         <a href="{% url 'contact-list' %}" class="text-decoration-none">
             <div class="card h-100">
                 <div class="card-body">
@@ -121,7 +121,7 @@
         </a>
     </div>
 
-    <div class="col-12 col-md-6">
+    <div class="col-6 col-md-6">
         <a href="{% url 'sandbox' %}" class="text-decoration-none">
             <div class="card h-100">
                 <div class="card-body">
@@ -134,7 +134,7 @@
         </a>
     </div>
 
-    <div class="col-12 col-md-6">
+    <div class="col-6 col-md-6">
         <a href="{% url 'settings-app' %}" class="text-decoration-none">
             <div class="card h-100">
                 <div class="card-body">
@@ -147,7 +147,7 @@
         </a>
     </div>
 
-    <div class="col-12 col-md-6">
+    <div class="col-6 col-md-6">
         <a href="{% url 'automations-index' %}" class="text-decoration-none">
             <div class="card h-100">
                 <div class="card-body">

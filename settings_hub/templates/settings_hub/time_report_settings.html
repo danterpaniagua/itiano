@@ -6,7 +6,7 @@
     <a href="{% url 'settings-app' %}" class="text-muted text-decoration-none small me-1">
         <i class="bi bi-arrow-left"></i> App Settings
     </a>
-    <h5 class="mb-0 me-auto"><i class="bi bi-clock-history me-1"></i> Time Report</h5>
+    <h1 class="h5 mb-0 me-auto"><i class="bi bi-clock-history me-1"></i> Time Report</h1>
 </div>
 <p class="text-muted small mb-4">
     Configure the tag hierarchy (Project → Service → Environments) used by the Time by Project card on the report.
@@ -177,7 +177,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="action" value="remove_service">
                     <input type="hidden" name="service_id" value="{{ svc.pk }}">
-                    <button type="submit" class="remove-btn"><i class="bi bi-x"></i></button>
+                    <button type="submit" class="remove-btn" title="Remove" aria-label="Remove"><i class="bi bi-x"></i></button>
                 </form>
             </div>
             {% endfor %}

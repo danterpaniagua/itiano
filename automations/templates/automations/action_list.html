@@ -2,7 +2,7 @@
 {% block title %}Actions – Automations – Itiano{% endblock %}
 
 {% block content %}
-<h5 class="mb-3">Automations</h5>
+<h1 class="h5 mb-3">Automations</h1>
 {% include "automations/_tabs.html" %}
 
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
@@ -34,7 +34,7 @@
                             {% if action.is_active %}Active{% else %}Inactive{% endif %}
                         </button>
                     </form>
-                    <a href="{% url 'automations-action-edit' action.pk %}" class="btn btn-sm btn-outline-secondary">
+                    <a href="{% url 'automations-action-edit' action.pk %}" class="btn btn-sm btn-outline-secondary" title="Edit" aria-label="Edit">
                         <i class="bi bi-pencil"></i>
                     </a>
                 </div>

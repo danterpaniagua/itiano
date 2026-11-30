@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <h5 class="mb-0 me-auto">{{ title }}</h5>
+    <h1 class="h5 mb-0 me-auto">{{ title }}</h1>
     <a href="{% url 'contact-detail' contact.pk %}" class="btn btn-outline-secondary btn-sm" title="Back to contact">
         <i class="bi bi-arrow-left"></i>
     </a>
@@ -64,7 +64,7 @@
                                        placeholder="Key" value="{{ key }}">
                                 <input type="text" name="header_value" class="form-control form-control-sm"
                                        placeholder="Value" value="{{ val }}">
-                                <button type="button" class="btn btn-outline-danger btn-sm btn-remove-header">
+                                <button type="button" class="btn btn-outline-danger btn-sm btn-remove-header" title="Remove" aria-label="Remove">
                                     <i class="bi bi-dash"></i>
                                 </button>
                             </div>
@@ -126,7 +126,7 @@
         row.className = 'd-flex gap-2 mb-2 header-row';
         row.innerHTML = '<input type="text" name="header_key" class="form-control form-control-sm" placeholder="Key">' +
                         '<input type="text" name="header_value" class="form-control form-control-sm" placeholder="Value">' +
-                        '<button type="button" class="btn btn-outline-danger btn-sm btn-remove-header"><i class="bi bi-dash"></i></button>';
+                        '<button type="button" class="btn btn-outline-danger btn-sm btn-remove-header" title="Remove" aria-label="Remove"><i class="bi bi-dash"></i></button>';
         document.getElementById('headers-container').appendChild(row);
     });
 

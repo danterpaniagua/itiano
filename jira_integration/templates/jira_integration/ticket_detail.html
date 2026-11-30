@@ -240,14 +240,14 @@
                 <td class="fw-semibold text-nowrap">{{ entry.hours_display }}</td>
                 <td class="text-muted small">{{ entry.activity }}</td>
                 <td class="text-end">
-                    <a href="{% url 'timetracking-edit' entry.pk %}" class="btn btn-sm btn-outline-secondary me-1">
+                    <a href="{% url 'timetracking-edit' entry.pk %}" class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit">
                         <i class="bi bi-pencil"></i>
                     </a>
                     <form method="post" action="{% url 'timetracking-delete' entry.pk %}"
                           class="d-inline" onsubmit="return confirm('Delete entry?')">
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ request.path }}">
-                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete">
                             <i class="bi bi-trash"></i>
                         </button>
                     </form>
@@ -263,7 +263,7 @@
             <div class="d-flex gap-2 align-items-baseline">
                 <span class="text-muted small">{{ entry.date|date:"d/m/Y" }}</span>
                 <span class="badge bg-secondary">{{ entry.hours_display }}</span>
-                <a href="{% url 'timetracking-edit' entry.pk %}" class="btn btn-sm btn-outline-secondary ms-auto p-0 px-1">
+                <a href="{% url 'timetracking-edit' entry.pk %}" class="btn btn-sm btn-outline-secondary ms-auto p-0 px-1" title="Edit" aria-label="Edit">
                     <i class="bi bi-pencil"></i>
                 </a>
             </div>

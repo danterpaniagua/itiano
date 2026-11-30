@@ -2,8 +2,15 @@
 {% block title %}Current – Itiano{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <h5 class="mb-0 me-auto"><i class="bi bi-bar-chart"></i> Current</h5>
+<style>
+/* Phones: the secondary controls fold behind the Filters button (v6.4.0). md and up: everything stays inline. */
+@media (max-width: 767.98px) {
+    #cur-header .cur-filter { display: none !important; }
+    #cur-header.cur-filters-open .cur-filter { display: flex !important; }
+}
+</style>
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3" id="cur-header">
+    <h1 class="h5 mb-0 me-auto"><i class="bi bi-bar-chart"></i> Current</h1>
     {# Range toggle — carries active filters to the new range #}
     <form method="get" class="d-flex flex-wrap gap-1 align-items-center" id="range-form">
         {% for tag in selected_tags %}<input type="hidden" name="tags" value="{{ tag }}">{% endfor %}
@@ -17,19 +24,28 @@
             <button type="submit" name="range" value="month"
                 class="btn btn-{% if range_param == 'month' %}primary{% else %}outline-secondary{% endif %}">Month</button>
         </div>
-        {# Custom date range #}
-        <input type="date" name="date_from" value="{{ custom_date_from }}"
-               class="form-control form-control-sm" style="width:auto">
-        <span class="small text-muted">–</span>
-        <input type="date" name="date_to" value="{{ custom_date_to }}"
-               class="form-control form-control-sm" style="width:auto">
-        <button type="submit" name="range" value="custom"
-                class="btn btn-sm btn-{% if range_param == 'custom' %}primary{% else %}outline-secondary{% endif %}">
-            <i class="bi bi-calendar-range"></i>
+        {# Phones: opens the folded controls (date range, time mode, refresh) #}
+        <button type="button" class="btn btn-sm btn-outline-secondary d-md-none ms-2" id="cur-filters-btn"
+                aria-expanded="false" aria-controls="cur-header">
+            <i class="bi bi-sliders"></i> Filters
+            <span class="badge text-bg-secondary" id="cur-filters-badge">{{ time_mode|capfirst }}</span>
         </button>
+        {# Custom date range #}
+        <div class="cur-filter d-flex flex-wrap gap-1 align-items-center">
+            <input type="date" name="date_from" value="{{ custom_date_from }}"
+                   class="form-control form-control-sm" style="width:auto" aria-label="From date">
+            <span class="small text-muted">–</span>
+            <input type="date" name="date_to" value="{{ custom_date_to }}"
+                   class="form-control form-control-sm" style="width:auto" aria-label="To date">
+            <button type="submit" name="range" value="custom"
+                    class="btn btn-sm btn-{% if range_param == 'custom' %}primary{% else %}outline-secondary{% endif %}"
+                    title="Apply custom range" aria-label="Apply custom range">
+                <i class="bi bi-calendar-range"></i>
+            </button>
+        </div>
     </form>
     {# Time counting mode — page-wide; carries range and filters #}
-    <form method="get" class="d-flex flex-wrap gap-1 align-items-center" id="time-mode-form">
+    <form method="get" class="cur-filter d-flex flex-wrap gap-1 align-items-center" id="time-mode-form">
         <input type="hidden" name="range" value="{{ range_param }}">
         {% if range_param == 'custom' %}<input type="hidden" name="date_from" value="{{ custom_date_from }}"><input type="hidden" name="date_to" value="{{ custom_date_to }}">{% endif %}
         {% for tag in selected_tags %}<input type="hidden" name="tags" value="{{ tag }}">{% endfor %}
@@ -43,16 +59,16 @@
         </div>
     </form>
     <a href="{% url 'timetracking-map' %}" class="btn btn-sm btn-outline-secondary">
-        <i class="bi bi-diagram-3"></i> In Progress Map
+        <i class="bi bi-diagram-3"></i> <span class="d-none d-md-inline">In Progress </span>Map
     </a>
     <a href="{% url 'timetracking-report' %}" class="btn btn-sm btn-outline-secondary">
-        <i class="bi bi-tags"></i> Time Report
+        <i class="bi bi-tags"></i> <span class="d-none d-md-inline">Time </span>Report
     </a>
     <a href="{% url 'timetracking-list' %}" class="btn btn-sm btn-outline-secondary">
-        <i class="bi bi-list"></i> All Entries
+        <i class="bi bi-list"></i> <span class="d-none d-md-inline">All </span>Entries
     </a>
     {# ── Auto-update (page-wide) ── #}
-    <div class="d-flex align-items-center gap-1">
+    <div class="cur-filter d-flex align-items-center gap-1">
         <i class="bi bi-arrow-clockwise text-muted small"></i>
         <div class="btn-group btn-group-sm" role="group" id="au-group">
             <button class="btn btn-outline-secondary" data-au="0"
@@ -69,6 +85,25 @@
         <span id="au-countdown" class="badge bg-primary" style="display:none;font-size:.6rem"></span>
     </div>
 </div>
+<script>
+(function () {
+    var header = document.getElementById('cur-header');
+    var btn = document.getElementById('cur-filters-btn');
+    var badge = document.getElementById('cur-filters-badge');
+    var mode = '{{ time_mode|capfirst }}';
+    function refreshBadge() {
+        var active = document.querySelector('#au-group .btn.active');
+        badge.textContent = mode + (active ? ' · ' + active.textContent.trim() : '');
+    }
+    btn.addEventListener('click', function () {
+        var open = header.classList.toggle('cur-filters-open');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.getElementById('au-group').addEventListener('click', function () { setTimeout(refreshBadge, 0); });
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(refreshBadge, 0); });
+    refreshBadge();
+})();
+</script>
 
 {% if time_mode == 'exclusive' %}
 <div class="small text-muted mb-2"><i class="bi bi-info-circle"></i> Exclusive: 1 task counts at a time (last In Progress wins; a parent yields to its active children).</div>

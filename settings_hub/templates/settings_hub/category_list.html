@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <h5 class="mb-0 me-auto"><i class="bi bi-gear"></i> Settings</h5>
+    <h1 class="h5 mb-0 me-auto"><i class="bi bi-gear"></i> Settings</h1>
 </div>
 
 <div class="row">
@@ -55,14 +55,14 @@
                     <td class="text-muted small">{{ cat.usage }} ticket{{ cat.usage|pluralize }}</td>
                     <td class="text-end">
                         <a href="{% url 'settings-category-edit' cat.pk %}"
-                           class="btn btn-sm btn-outline-secondary me-1">
+                           class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit">
                             <i class="bi bi-pencil"></i>
                         </a>
                         <form method="post" action="{% url 'settings-category-delete' cat.pk %}"
                               class="d-inline"
                               onsubmit="return confirm('Delete category {{ cat.name }}? Tickets will keep their data but lose this category.')">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete">
                                 <i class="bi bi-trash"></i>
                             </button>
                         </form>
@@ -82,13 +82,13 @@
                         <div class="text-muted small">{{ cat.usage }} ticket{{ cat.usage|pluralize }}</div>
                     </div>
                     <a href="{% url 'settings-category-edit' cat.pk %}"
-                       class="btn btn-sm btn-outline-secondary">
+                       class="btn btn-sm btn-outline-secondary" title="Edit" aria-label="Edit">
                         <i class="bi bi-pencil"></i>
                     </a>
                     <form method="post" action="{% url 'settings-category-delete' cat.pk %}"
                           onsubmit="return confirm('Delete {{ cat.name }}?')">
                         {% csrf_token %}
-                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete">
                             <i class="bi bi-trash"></i>
                         </button>
                     </form>

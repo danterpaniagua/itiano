@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <h5 class="mb-0 me-auto"><i class="bi bi-person-gear"></i> Settings</h5>
+    <h1 class="h5 mb-0 me-auto"><i class="bi bi-person-gear"></i> Settings</h1>
 </div>
 
 <div class="row">
@@ -26,7 +26,7 @@
                 <form method="post" action="{% url 'settings-user' %}" enctype="multipart/form-data"
                       class="d-flex gap-2 align-items-center">
                     {% csrf_token %}
-                    <input type="file" name="avatar" accept="image/*" class="form-control form-control-sm">
+                    <input type="file" name="avatar" accept="image/*" class="form-control form-control-sm" aria-label="Avatar image">
                     <button type="submit" class="btn btn-sm btn-primary text-nowrap">
                         <i class="bi bi-upload me-1"></i>Upload
                     </button>
@@ -80,12 +80,12 @@
                 <div class="col-12 col-md-6">
                     <label class="form-label fw-semibold">First name</label>
                     <input type="text" name="first_name" class="form-control"
-                           value="{{ user_obj.first_name }}">
+                           value="{{ user_obj.first_name }}" aria-label="First name">
                 </div>
                 <div class="col-12 col-md-6">
                     <label class="form-label fw-semibold">Last name</label>
                     <input type="text" name="last_name" class="form-control"
-                           value="{{ user_obj.last_name }}">
+                           value="{{ user_obj.last_name }}" aria-label="Last name">
                 </div>
             </div>
             <button type="submit" class="btn btn-primary btn-sm">Save</button>
@@ -106,12 +106,12 @@
                 <label class="form-label fw-semibold">Working days</label>
                 <div class="d-flex flex-wrap gap-2">
                     {% for attr, label in days %}
-                    <div class="form-check form-check-inline">
+                    <label class="touch-pill" for="day-{{ attr }}">
                         <input class="form-check-input" type="checkbox"
                                name="{{ attr }}" id="day-{{ attr }}"
                                {% if attr in active_days %}checked{% endif %}>
-                        <label class="form-check-label" for="day-{{ attr }}">{{ label }}</label>
-                    </div>
+                        {{ label }}
+                    </label>
                     {% endfor %}
                 </div>
             </div>
@@ -120,12 +120,12 @@
                 <div class="col-6">
                     <label class="form-label fw-semibold">Start time</label>
                     <input type="time" name="start_time" class="form-control"
-                           value="{{ schedule.start_time|time:'H:i' }}" required>
+                           value="{{ schedule.start_time|time:'H:i' }}" required aria-label="Start time">
                 </div>
                 <div class="col-6">
                     <label class="form-label fw-semibold">End time</label>
                     <input type="time" name="end_time" class="form-control"
-                           value="{{ schedule.end_time|time:'H:i' }}" required>
+                           value="{{ schedule.end_time|time:'H:i' }}" required aria-label="End time">
                 </div>
             </div>
 
@@ -192,7 +192,7 @@
             {% csrf_token %}
             <input type="hidden" name="section" value="jira">
             <div class="mb-3">
-                <select name="jira_account_id" class="form-select">
+                <select name="jira_account_id" class="form-select" aria-label="Jira account id">
                     <option value="">— Not linked —</option>
                     {% for acc in jira_accounts %}
                     <option value="{{ acc.accountId }}"
@@ -224,7 +224,7 @@
                     <div class="row g-2 mb-2">
                         <div class="col-12 col-md-4">
                             <label class="form-label form-label-sm">Type</label>
-                            <select name="type" class="form-select form-select-sm" required>
+                            <select name="type" class="form-select form-select-sm" required aria-label="Type">
                                 {% for val, display in channel_types %}
                                 <option value="{{ val }}">{{ display }}</option>
                                 {% endfor %}
@@ -262,13 +262,13 @@
                         <td>{{ ch.label|default:"—" }}</td>
                         <td class="text-truncate" style="max-width:200px">{{ ch.value|default:"—" }}</td>
                         <td class="text-end text-nowrap">
-                            <a href="{% url 'settings-user-channel-edit' ch.pk %}" class="btn btn-sm btn-outline-secondary">
+                            <a href="{% url 'settings-user-channel-edit' ch.pk %}" class="btn btn-sm btn-outline-secondary" title="Edit" aria-label="Edit">
                                 <i class="bi bi-pencil"></i>
                             </a>
                             <form method="post" action="{% url 'settings-user-channel-delete' ch.pk %}" class="d-inline">
                                 {% csrf_token %}
                                 <button type="submit" class="btn btn-sm btn-outline-danger"
-                                        onclick="return confirm('Remove this channel?')">
+                                        onclick="return confirm('Remove this channel?')" title="Delete" aria-label="Delete">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </form>
@@ -288,13 +288,13 @@
                         {% if ch.label %}<span class="text-muted small me-1">{{ ch.label }}</span>{% endif %}
                         <span class="small">{{ ch.value|default:"—" }}</span>
                     </div>
-                    <a href="{% url 'settings-user-channel-edit' ch.pk %}" class="btn btn-sm btn-outline-secondary">
+                    <a href="{% url 'settings-user-channel-edit' ch.pk %}" class="btn btn-sm btn-outline-secondary" title="Edit" aria-label="Edit">
                         <i class="bi bi-pencil"></i>
                     </a>
                     <form method="post" action="{% url 'settings-user-channel-delete' ch.pk %}">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-sm btn-outline-danger"
-                                onclick="return confirm('Remove this channel?')">
+                                onclick="return confirm('Remove this channel?')" title="Delete" aria-label="Delete">
                             <i class="bi bi-trash"></i>
                         </button>
                     </form>

@@ -6,14 +6,14 @@
     <a href="{% url 'settings-app' %}" class="text-muted text-decoration-none small me-1">
         <i class="bi bi-arrow-left"></i> App Settings
     </a>
-    <h5 class="mb-0 me-auto"><i class="bi bi-bell me-1"></i> Notifications</h5>
+    <h1 class="h5 mb-0 me-auto"><i class="bi bi-bell me-1"></i> Notifications</h1>
 </div>
 
 <div class="row">
     <div class="col-12 col-md-8 col-lg-6">
         <form method="post" class="mb-0">
             {% csrf_token %}
-            <div class="form-check form-switch mb-2">
+            <div class="form-check form-switch touch-row mb-2">
                 <input class="form-check-input" type="checkbox" role="switch"
                        name="notifications_enabled" id="notifications_enabled"
                        {% if notifications_enabled %}checked{% endif %}>

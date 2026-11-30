@@ -5,6 +5,7 @@
 <p>When a ticket's requester has a linked Contact, the ticket list and detail show the contact's full name instead of the username.</p>
 
 <h6 class="mt-4">Channel Types</h6>
+<div class="table-responsive">
 <table class="table table-sm">
     <thead><tr><th>Type</th><th>Description</th></tr></thead>
     <tbody>
@@ -16,10 +17,12 @@
         <tr><td>Telegram</td><td>Stores a Telegram username (display only).</td></tr>
     </tbody>
 </table>
+</div>
 
 <h6 class="mt-4">POST Channel Body Variables</h6>
 <p>Use Django template syntax in the body field. All variables below are available when composing the body of a POST channel.</p>
 
+<div class="table-responsive">
 <table class="table table-sm table-bordered">
     <thead class="table-light">
         <tr>
@@ -62,6 +65,7 @@
         </tr>
     </tbody>
 </table>
+</div>
 
 <p class="text-muted small">Variable substitution is applied at send time. The test button sends the literal body without substitution.</p>
 

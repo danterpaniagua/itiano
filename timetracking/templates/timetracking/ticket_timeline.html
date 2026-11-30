@@ -3,11 +3,11 @@
 
 {% block content %}
 <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
-    <h5 class="mb-0 me-auto">
+    <h1 class="h5 mb-0 me-auto">
         <i class="bi bi-clock-history"></i>
         <span class="text-muted fw-normal">Timeline /</span> {{ ticket.issue_key }}
         <span class="badge bg-secondary ms-1" style="font-size:0.7rem">{{ ticket.status }}</span>
-    </h5>
+    </h1>
     {% if jira_url %}
     <a href="{{ jira_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">
         <i class="bi bi-box-arrow-up-right"></i> Jira
@@ -149,7 +149,7 @@
             <div class="input-group input-group-sm" style="width:220px">
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
                 <input type="text" id="msg-search" class="form-control form-control-sm" placeholder="Search messages…">
-                <button class="btn btn-outline-secondary btn-sm" type="button" id="msg-clear" style="display:none">
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="msg-clear" style="display:none" title="Remove" aria-label="Remove">
                     <i class="bi bi-x"></i>
                 </button>
             </div>

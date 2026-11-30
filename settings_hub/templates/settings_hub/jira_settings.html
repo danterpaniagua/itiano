@@ -6,7 +6,7 @@
     <a href="{% url 'settings-app' %}" class="text-muted text-decoration-none small me-1">
         <i class="bi bi-arrow-left"></i> App Settings
     </a>
-    <h5 class="mb-0 me-auto"><i class="bi bi-puzzle me-1"></i> Jira</h5>
+    <h1 class="h5 mb-0 me-auto"><i class="bi bi-puzzle me-1"></i> Jira</h1>
 </div>
 
 <div class="row">
@@ -57,7 +57,7 @@
                 <div class="col-6">
                     <label class="form-label form-label-sm mb-1">Watermark lookback (hours)</label>
                     <input type="number" min="1" name="jira_reconcile_lookback_hours" class="form-control"
-                           value="{{ jira_reconcile_lookback_hours }}">
+                           value="{{ jira_reconcile_lookback_hours }}" aria-label="Jira reconcile lookback hours">
                     <div class="form-text">
                         <code>by_time</code>'s window on its very first run (no watermark saved yet).
                     </div>
@@ -65,7 +65,7 @@
                 <div class="col-6">
                     <label class="form-label form-label-sm mb-1">Default "last" count</label>
                     <input type="number" min="1" name="jira_reconcile_last_count" class="form-control"
-                           value="{{ jira_reconcile_last_count }}">
+                           value="{{ jira_reconcile_last_count }}" aria-label="Jira reconcile last count">
                     <div class="form-text">
                         How many recent tickets <code>jira_reconcile last</code> backfills when run
                         without an explicit count.
@@ -87,7 +87,7 @@
             <label class="form-label form-label-sm mb-1">Users</label>
             <div class="mb-3 border rounded p-2" style="max-height:220px; overflow-y:auto">
                 {% for u in all_users %}
-                <div class="form-check">
+                <div class="form-check touch-row">
                     <input class="form-check-input" type="checkbox" name="jira_reconcile_notify_users"
                            value="{{ u.username }}" id="notify-user-{{ u.pk }}"
                            {% if u.username in jira_reconcile_notify_users %}checked{% endif %}>
@@ -99,7 +99,7 @@
             <label class="form-label form-label-sm mb-1">Teams</label>
             <div class="mb-3 border rounded p-2" style="max-height:220px; overflow-y:auto">
                 {% for t in all_teams %}
-                <div class="form-check">
+                <div class="form-check touch-row">
                     <input class="form-check-input" type="checkbox" name="jira_reconcile_notify_teams"
                            value="{{ t.pk }}" id="notify-team-{{ t.pk }}"
                            {% if t.pk in jira_reconcile_notify_teams %}checked{% endif %}>
@@ -150,7 +150,7 @@
                         <form method="post" action="{% url 'settings-jira-status-delete' s.pk %}" class="d-inline">
                             {% csrf_token %}
                             <button type="submit" class="btn btn-sm btn-outline-danger"
-                                    onclick="return confirm('Remove {{ s.status_name }}?')">
+                                    onclick="return confirm('Remove {{ s.status_name }}?')" title="Delete" aria-label="Delete">
                                 <i class="bi bi-trash"></i>
                             </button>
                         </form>
@@ -169,7 +169,7 @@
                         <div class="small fw-semibold">{{ s.status_name }}</div>
                         <span class="badge bg-secondary small mb-1">{{ s.get_category_display }}</span>
                         <form method="post" action="{% url 'settings-jira-status-toggle-terminal' s.pk %}"
-                              class="form-check form-check-inline mt-1">
+                              class="form-check form-check-inline touch-row mt-1">
                             {% csrf_token %}
                             <input type="checkbox" class="form-check-input" onchange="this.form.submit()"
                                    {% if s.is_terminal %}checked{% endif %} id="cs-{{ s.pk }}">
@@ -179,7 +179,7 @@
                     <form method="post" action="{% url 'settings-jira-status-delete' s.pk %}">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-sm btn-outline-danger"
-                                onclick="return confirm('Remove {{ s.status_name }}?')">
+                                onclick="return confirm('Remove {{ s.status_name }}?')" title="Delete" aria-label="Delete">
                             <i class="bi bi-trash"></i>
                         </button>
                     </form>
@@ -200,7 +200,7 @@
             </div>
             <div>
                 <label class="form-label form-label-sm mb-1">Category</label>
-                <select name="category" class="form-select form-select-sm" style="width:160px">
+                <select name="category" class="form-select form-select-sm" style="width:160px" aria-label="Category">
                     {% for val, label in category_choices %}
                     <option value="{{ val }}">{{ label }}</option>
                     {% endfor %}

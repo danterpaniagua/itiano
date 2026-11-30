@@ -4,7 +4,7 @@
 {% block content %}
 <style>.tr-table{table-layout:fixed;min-width:1000px}</style>
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <h5 class="mb-0 me-auto"><i class="bi bi-tags"></i> Time Report</h5>
+    <h1 class="h5 mb-0 me-auto"><i class="bi bi-tags"></i> Time Report</h1>
     <a href="{% url 'timetracking-current' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-bar-chart"></i> Current</a>
     <a href="{% url 'timetracking-map' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-diagram-3"></i> In Progress Map</a>
 </div>
@@ -71,7 +71,7 @@
         <button type="button" class="btn btn-sm btn-outline-secondary" id="prompt-close" aria-label="Close"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="card-body p-0">
-        <textarea id="prompt-text" class="form-control font-monospace border-0 small" rows="12" readonly spellcheck="false"></textarea>
+        <textarea id="prompt-text" class="form-control font-monospace border-0 small" rows="12" readonly spellcheck="false" aria-label="Prompt text"></textarea>
     </div>
 </div>
 

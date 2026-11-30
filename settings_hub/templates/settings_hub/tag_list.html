@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <h5 class="mb-0 me-auto"><i class="bi bi-gear"></i> Settings</h5>
+    <h1 class="h5 mb-0 me-auto"><i class="bi bi-gear"></i> Settings</h1>
 </div>
 
 <div class="row">
@@ -69,7 +69,7 @@
                     <td class="text-muted small">{{ tag.usage }} ticket{{ tag.usage|pluralize }}</td>
                     <td class="text-end">
                         <a href="{% url 'settings-tag-edit' tag.pk %}"
-                           class="btn btn-sm btn-outline-secondary me-1">
+                           class="btn btn-sm btn-outline-secondary me-1" title="Edit" aria-label="Edit">
                             <i class="bi bi-pencil"></i>
                         </a>
                         <form method="post" action="{% url 'settings-tag-delete' tag.pk %}"
@@ -99,14 +99,14 @@
                         <div class="text-muted small">{{ tag.usage }} ticket{{ tag.usage|pluralize }}</div>
                     </div>
                     <a href="{% url 'settings-tag-edit' tag.pk %}"
-                       class="btn btn-sm btn-outline-secondary">
+                       class="btn btn-sm btn-outline-secondary" title="Edit" aria-label="Edit">
                         <i class="bi bi-pencil"></i>
                     </a>
                     <form method="post" action="{% url 'settings-tag-delete' tag.pk %}"
                           onsubmit="return confirm('Delete tag {{ tag.name }}?')">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-sm btn-outline-danger"
-                                {% if tag.usage > 0 %}disabled title="In use"{% endif %}>
+                                aria-label="Delete" {% if tag.usage > 0 %}disabled title="In use"{% else %}title="Delete"{% endif %}>
                             <i class="bi bi-trash"></i>
                         </button>
                     </form>

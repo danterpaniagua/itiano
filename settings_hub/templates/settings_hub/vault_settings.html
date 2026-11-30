@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <h5 class="mb-0 me-auto"><i class="bi bi-gear"></i> Settings</h5>
+    <h1 class="h5 mb-0 me-auto"><i class="bi bi-gear"></i> Settings</h1>
 </div>
 
 <div class="row">
@@ -95,7 +95,7 @@
                             <option value="{{ u.pk }}">{{ u.username }}</option>
                             {% endfor %}
                         </select>
-                        <button type="submit" class="btn btn-sm btn-outline-primary">
+                        <button type="submit" class="btn btn-sm btn-outline-primary" title="Add" aria-label="Add">
                             <i class="bi bi-plus"></i>
                         </button>
                     </form>
@@ -168,7 +168,7 @@
                             </form>
                             <form method="post" action="{% url 'settings-vault-access-remove' container.pk grant.pk %}" class="d-inline ms-auto">
                                 {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">
+                                <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Remove access" aria-label="Remove access">
                                     <i class="bi bi-x-lg"></i>
                                 </button>
                             </form>
