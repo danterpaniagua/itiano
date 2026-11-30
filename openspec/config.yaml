@@ -1,32 +1,27 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  Itiano is a Django app (soft-ITIL tickets, Jira integration, time tracking, vault, notes) on MongoDB via django-mongodb-backend. Tests need a MongoDB replica set and run only inside Docker (see .claude/commands/local-dev.md).
+  Write all artifacts in English. Commit messages are the only exception: Spanish, and only when explicitly asked.
+  Versions follow A.BB.xx (major, feature, fix); see .claude/commands/spec-development-driven.md. Existing scope files live in .claude/vX.Y.Z.md and living feature docs in .claude/feature_<name>.md; read the relevant ones before proposing changes.
+  Every template must be mobile-first (table-responsive plus d-md-none cards, d-flex flex-wrap gap-2 action bars, col-12 col-md-* forms). Layout changes need an approved ASCII preview first.
+  Every new Django app needs a dashboard card, a mobile-first frontend and a docs.html section in the central docs page.
+  Never work directly on main. Never commit, push or merge without explicit approval. Never add a Co-Authored-By trailer.
+  Never run tests unless explicitly requested; report validation as pending instead.
+  Credentials in the vault are never hard-deleted (soft delete plus changelog entry).
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - State what is out of scope; unrelated objectives become separate changes
+    - Refactors are scope creep unless explicitly requested
+  design:
+    - Flag migrations that may lock large tables (AddField with default, AlterField type change, AddIndex)
+  tasks:
+    - Include a task for UI previews when layout changes, and for docs/feature_*.md updates when a feature changes
+    - Do not include running tests unless the user asked for it
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - Check the current branch is not main before editing files
+      - Keep summaries short; no end-of-turn recap of changed files
