@@ -13,6 +13,7 @@ from jira_integration.models import JiraEvent, JiraTicket
 from settings_hub.models import get_app_setting, JiraStatusConfig
 
 from .models import ReportProject, TimeEntry, WorkSchedule
+from .working_rules import is_working_day
 
 
 class TimeEntryListView(LoginRequiredMixin, View):
@@ -304,7 +305,6 @@ class DailyReportView(LoginRequiredMixin, View):
             seg_start, seg_end = bounds
             return max(0, int((seg_end - seg_start).total_seconds()))
 
-        _weekday_attrs = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 
         def working_seconds_bounds(seg_start, seg_end):
             if not schedule or not schedule.start_time or not schedule.end_time:
@@ -317,7 +317,7 @@ class DailyReportView(LoginRequiredMixin, View):
             day = seg_start.astimezone(tz).date()
             end_day = seg_end.astimezone(tz).date()
             while day <= end_day:
-                if getattr(schedule, _weekday_attrs[day.weekday()], False):
+                if is_working_day(schedule, day):
                     work_start = dt_module.datetime.combine(day, schedule.start_time, tzinfo=tz)
                     work_end = dt_module.datetime.combine(day, schedule.end_time, tzinfo=tz)
                     overlap_start = max(seg_start, work_start)
@@ -350,7 +350,7 @@ class DailyReportView(LoginRequiredMixin, View):
             while day <= end_day:
                 day_start = dt_module.datetime.combine(day, dt_module.time(), tzinfo=tz)
                 if entered_at < day_start:
-                    if getattr(schedule, _weekday_attrs[day.weekday()], False):
+                    if is_working_day(schedule, day):
                         zones.append((day_start, dt_module.datetime.combine(day, schedule.start_time, tzinfo=tz)))
                     else:
                         zones.append((day_start, day_start + dt_module.timedelta(days=1)))
@@ -1353,11 +1353,10 @@ class DailyReportView(LoginRequiredMixin, View):
         # Working hour boundary lines on the Gantt (dashed vertical lines at start/end of each working day)
         work_lines = []
         if schedule and schedule.start_time and schedule.end_time:
-            _weekday_map = {0: 'mon', 1: 'tue', 2: 'wed', 3: 'thu', 4: 'fri', 5: 'sat', 6: 'sun'}
             d = start_dt.astimezone(user_tz).date()
             end_date = now.astimezone(user_tz).date()
             while d <= end_date:
-                if getattr(schedule, _weekday_map[d.weekday()], False):
+                if is_working_day(schedule, d):
                     ws = dt_module.datetime(d.year, d.month, d.day,
                                             schedule.start_time.hour, schedule.start_time.minute,
                                             tzinfo=user_tz).astimezone(dt_module.timezone.utc)
@@ -1424,7 +1423,6 @@ class DailyReportView(LoginRequiredMixin, View):
         bar_days = bar_total_secs / 86400
 
         # Collect IP intervals with contributing tickets (before merging)
-        _day_attrs = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
         raw_ip = []
         for ticket in my_tickets:
             for seg in ticket_segments[ticket.issue_key]:
@@ -1535,8 +1533,7 @@ class DailyReportView(LoginRequiredMixin, View):
         while day_cursor.astimezone(dt_module.timezone.utc) < bar_end:
             day_utc = day_cursor.astimezone(dt_module.timezone.utc)
             next_day_utc = (day_cursor + dt_module.timedelta(days=1)).astimezone(dt_module.timezone.utc)
-            weekday_attr = _day_attrs[day_cursor.weekday()]
-            is_work_day = getattr(schedule, weekday_attr) if schedule else True
+            is_work_day = is_working_day(schedule, day_cursor.date()) if schedule else True
 
             if is_work_day and schedule:
                 work_start_local = day_cursor.replace(
@@ -1606,15 +1603,11 @@ class DailyReportView(LoginRequiredMixin, View):
             _wh_end_ms = int(_wh_e.timestamp() * 1000)
 
             # Work-start timestamp for each active labor day in the bar range
-            _weekday_active = [
-                schedule.mon, schedule.tue, schedule.wed,
-                schedule.thu, schedule.fri, schedule.sat, schedule.sun,
-            ]  # index 0=Mon … 6=Sun (Python weekday)
             _wh_day_starts = []
             _cur_date = bar_start.astimezone(user_tz).date()
             _end_date = bar_end.astimezone(user_tz).date()
             while _cur_date <= _end_date:
-                if _weekday_active[_cur_date.weekday()]:
+                if is_working_day(schedule, _cur_date):
                     _day_wh_s = dt_module.datetime(
                         _cur_date.year, _cur_date.month, _cur_date.day,
                         schedule.start_time.hour, schedule.start_time.minute,

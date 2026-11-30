@@ -137,6 +137,47 @@
                 <div class="form-text">IANA timezone name (e.g. America/Bogota, Europe/Madrid).</div>
             </div>
 
+            <div class="mb-4">
+                <label class="form-label fw-semibold" for="schedule-country">Country (holidays)</label>
+                <select name="country" id="schedule-country" class="form-select">
+                    <option value="" {% if not schedule.country %}selected{% endif %}>None (only my working days)</option>
+                    {% for code, name in countries %}
+                    <option value="{{ code }}" {% if schedule.country == code %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Public holidays of this country never count as working time. With None, or a country with no holidays available, only your working days above apply.</div>
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label fw-semibold" for="schedule-region">Region <span class="text-muted fw-normal">(optional)</span></label>
+                <select name="region" id="schedule-region" class="form-select">
+                    <option value="">None (the whole country)</option>
+                    {% for code, country_label, regions in region_groups %}
+                    <optgroup label="{{ country_label }}" data-country="{{ code }}">
+                        {% for r in regions %}<option value="{{ r }}" {% if schedule.region == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+                    </optgroup>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Regional holidays added by staff for this region also never count (for example a provincial holiday). Only the regions of the selected country are offered.</div>
+            </div>
+
+<script>
+(function () {
+    var country = document.getElementById('schedule-country'), region = document.getElementById('schedule-region');
+    if (!country || !region) return;
+    function filter() {
+        var selected = region.options[region.selectedIndex];
+        Array.prototype.forEach.call(region.querySelectorAll('optgroup'), function (group) {
+            var show = group.getAttribute('data-country') === country.value;
+            group.hidden = !show; group.disabled = !show;
+        });
+        if (selected && selected.parentNode.tagName === 'OPTGROUP' && selected.parentNode.disabled) region.value = '';
+    }
+    country.addEventListener('change', filter);
+    filter();
+})();
+</script>
+
             <button type="submit" class="btn btn-primary btn-sm">Save</button>
         </form>
 

@@ -20,6 +20,10 @@ class WorkSchedule(models.Model):
     end_time = models.TimeField(default=datetime.time(18, 0))
     jira_username = models.CharField(max_length=200, blank=True)
     timezone = models.CharField(max_length=64, default='America/Argentina/Cordoba')
+    # ISO country code whose holidays do not count (v6.1.0); empty = no holidays, only the weekly schedule.
+    country = models.CharField(max_length=2, blank=True, default='AR')
+    # Optional region (e.g. "Córdoba") so regional custom holidays apply only to users of that region.
+    region = models.CharField(max_length=100, blank=True, default='')
 
     def __str__(self):
         return f"{self.user.username} schedule"
@@ -108,3 +112,28 @@ class GeneratedTimeReport(models.Model):
 
     def __str__(self):
         return f"{self.user.username} {self.file_id}"
+
+
+class Holiday(models.Model):
+    """A national holiday of a country (v6.1.0): Argentina from api.argentinadatos.com, other countries from Nager.Date.
+    The working-hours calculations treat the dates of the user's country as days off; pages read this table, never
+    the API."""
+
+    KIND_INAMOVIBLE = 'inamovible'
+    KIND_TRASLADABLE = 'trasladable'
+    KIND_PUENTE = 'puente'   # "puente turístico no laborable"
+
+    country = models.CharField(max_length=2, default='AR')
+    region = models.CharField(max_length=100, blank=True, default='')   # '' = the whole country
+    date = models.DateField()
+    name = models.CharField(max_length=200)
+    kind = models.CharField(max_length=20, blank=True)
+    custom = models.BooleanField(default=False)   # added by staff; the API sync never touches these
+    fetched_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['country', 'date']
+        unique_together = [('country', 'region', 'date')]
+
+    def __str__(self):
+        return f"{self.country} {self.date} {self.name}"

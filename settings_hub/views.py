@@ -16,9 +16,10 @@ from contacts.models import Contact, ContactChannel
 from core.models import Team, UserProfile
 from itsm.models import Category, Tag
 from jira_integration.models import JiraEvent
-from timetracking import auto_reports, tag_report
+from timetracking import auto_reports, holidays, tag_report
 from timetracking.map_views import format_map_date
-from timetracking.models import ReportEnvironment, ReportProject, ReportService, WorkSchedule
+from timetracking.countries import CODES as COUNTRY_CODES, COUNTRIES, REGIONS, canonical_region, country_name
+from timetracking.models import Holiday, ReportEnvironment, ReportProject, ReportService, WorkSchedule
 from vault.models import Container, ContainerAccess
 from vault.views import CLIPBOARD_TTL_MAX, clipboard_ttl_seconds
 from .models import get_app_setting, AppSetting, JiraStatusConfig
@@ -397,6 +398,8 @@ class UserSettingsView(LoginRequiredMixin, View):
         profile = self._get_profile(request.user)
         return {
             'schedule': schedule,
+            'countries': COUNTRIES,
+            'region_groups': _region_groups(),
             'days': _DAYS,
             'active_days': active_days,
             'contact': contact,
@@ -466,7 +469,18 @@ class UserSettingsView(LoginRequiredMixin, View):
             if schedule.start_time >= schedule.end_time:
                 messages.error(request, 'End time must be after start time.')
                 return render(request, 'settings_hub/user_settings.html', self._ctx(request, schedule))
+            country = request.POST.get('country', '').strip().upper()
+            if country and country not in COUNTRY_CODES:
+                messages.error(request, 'Choose a country from the list.')
+                return render(request, 'settings_hub/user_settings.html', self._ctx(request, schedule))
+            schedule.country = country
+            region = canonical_region(country, request.POST.get('region', ''))
+            if region is None:
+                messages.error(request, 'Choose a region from the list (it must belong to the selected country).')
+                return render(request, 'settings_hub/user_settings.html', self._ctx(request, schedule))
+            schedule.region = region
             schedule.save()
+            holidays.ensure_country(country)
             messages.success(request, 'Schedule saved.')
             return redirect('settings-user')
 
@@ -690,6 +704,86 @@ class TimeReportSettingsView(StaffRequiredMixin, View):
             ReportEnvironment.objects.filter(pk=request.POST.get('env_id')).delete()
 
         return redirect('settings-time-report')
+
+
+def _region_groups():
+    """[(country code, country name, [regions])] for the region dropdowns (countries that have regions)."""
+    return [(code, country_name(code), regions) for code, regions in REGIONS.items()]
+
+
+class HolidaysSettingsView(StaffRequiredMixin, View):
+    """Holidays per country (v6.1.0): which dates never count as working time for users of that country."""
+
+    def get(self, request):
+        stored = {}
+        custom = []
+        for holiday in Holiday.objects.all():
+            if holiday.custom:
+                custom.append(holiday)
+                continue
+            stored.setdefault(holiday.country, {}).setdefault(holiday.date.year, []).append(holiday)
+        years = sorted(set(holidays.default_years()) | {y for per_year in stored.values() for y in per_year})
+        users_per_country = {}
+        for country in WorkSchedule.objects.order_by().values_list('country', flat=True):
+            users_per_country[country] = users_per_country.get(country, 0) + 1
+        sections = []
+        for code in holidays.active_countries():
+            per_year = stored.get(code, {})
+            sections.append({
+                'code': code,
+                'name': country_name(code),
+                'users': users_per_country.get(code, 0),
+                'has_data': bool(per_year),
+                'groups': [{'year': y, 'items': per_year.get(y, [])} for y in years],
+            })
+        custom.sort(key=lambda h: (h.date, h.country, h.region), reverse=True)
+        return render(request, 'settings_hub/holidays_settings.html', {
+            'sections': sections,
+            'custom_holidays': custom,
+            'countries': COUNTRIES,
+            'region_groups': _region_groups(),
+            'holidays_last_sync': holidays.last_sync(),
+            'users_without_country': users_per_country.get('', 0),
+        })
+
+    def _add_custom(self, request):
+        country = request.POST.get('country', '').strip().upper()
+        name = request.POST.get('name', '').strip()
+        try:
+            day = dt.date.fromisoformat(request.POST.get('date', '').strip())
+        except ValueError:
+            messages.error(request, 'Enter a valid date.')
+            return
+        region = canonical_region(country, request.POST.get('region', ''))
+        if country not in COUNTRY_CODES:
+            messages.error(request, 'Choose a country from the list.')
+        elif region is None:
+            messages.error(request, 'Choose a region from the list (it must belong to the country).')
+        elif not name or len(name) > 200:
+            messages.error(request, 'The name is required (up to 200 characters).')
+        elif Holiday.objects.filter(country=country, region=region, date=day).exists():
+            messages.error(request, 'There is already a holiday for that country, region and date.')
+        else:
+            Holiday.objects.create(country=country, region=region, date=day, name=name, kind='custom', custom=True)
+            messages.success(request, f'Added "{name}" ({country_name(country)}{" · " + region if region else ""}, {day:%d/%m/%Y}).')
+
+    def post(self, request):
+        action = request.POST.get('action')
+        if action == 'add_custom':
+            self._add_custom(request)
+        elif action == 'delete_custom':
+            deleted, _ = Holiday.objects.filter(pk=request.POST.get('holiday_id'), custom=True).delete()
+            if deleted:
+                messages.success(request, 'Custom holiday deleted.')
+        if action == 'sync_holidays':
+            report = holidays.sync_all()
+            failed = [f'{c} {y}' for c, years in report.items() for y, stats in years.items() if stats['error']]
+            changed = sum(s['created'] + s['updated'] + s['removed'] for years in report.values() for s in years.values())
+            if failed:
+                messages.error(request, f'Could not fetch: {", ".join(failed)}; the stored holidays were kept.')
+            if len(failed) < sum(len(years) for years in report.values()):
+                messages.success(request, f'Holidays synced ({changed} change{"s" if changed != 1 else ""}).')
+        return redirect('settings-holidays')
 
 
 class JiraSettingsView(StaffRequiredMixin, View):

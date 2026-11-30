@@ -12,3 +12,4 @@ logs/*.log
 *.sqlite3
 .vscode/
 certs/
+.venv-openspec/

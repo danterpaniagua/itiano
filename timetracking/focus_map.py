@@ -1,6 +1,6 @@
 """In Progress map, focus (Exclusive) view (v5.18.4).
 
-Pure functions, no DB access: the view hands in the viewer's tickets, their status transitions,
+Pure functions (the only DB read is the holiday list, once per schedule object): the view hands in the viewer's tickets, their status transitions,
 the status categories and the WorkSchedule. Builds the time-ordered chain of stays under the
 Exclusive rule (only one ticket owns In Progress time at any instant: the latest entry wins, a
 parent yields to its active child, the previous ticket resumes when the owner leaves), the parent
@@ -12,11 +12,10 @@ test keeps the two in step until the shared time-rules refactor.
 import datetime as dt
 from collections import defaultdict
 
-from . import ip_map
+from . import ip_map, working_rules
 
 FOLD_SECONDS = 60
 UTC = dt.timezone.utc
-_WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 
 
 def fmt_secs(seconds):
@@ -36,7 +35,7 @@ def _category(status, categories):
 # ---------------------------------------------------------------------------
 
 def _is_working_day(schedule, day):
-    return bool(getattr(schedule, _WEEKDAYS[day.weekday()], False))
+    return working_rules.is_working_day(schedule, day)   # weekday flag and not a holiday (v6.1.0)
 
 
 def working_seconds(schedule, tz, start, end):

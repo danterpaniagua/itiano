@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Holidays – Itiano{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-4">
+    <a href="{% url 'settings-app' %}" class="text-muted text-decoration-none small me-1">
+        <i class="bi bi-arrow-left"></i> App Settings
+    </a>
+    <h5 class="mb-0 me-auto"><i class="bi bi-calendar-x me-1"></i> Holidays</h5>
+    <form method="post" class="mb-0">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="sync_holidays">
+        <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-repeat me-1"></i>Sync now</button>
+    </form>
+</div>
+<p class="text-muted small mb-1">
+    Public holidays never count as working time in the working-hours figures. Each user follows the country set in
+    Settings → User → Schedule. A country with no holidays here only applies the user's working days.
+</p>
+<p class="text-muted small mb-4">
+    Argentina: api.argentinadatos.com (includes bridge days). Other countries: Nager.Date (national holidays only).
+    Last sync: {% if holidays_last_sync %}{{ holidays_last_sync|date:"d/M/Y H:i" }}{% else %}never{% endif %}.
+    Monthly cron: <code>docker compose exec -T app python manage.py sync_holidays</code>
+</p>
+{% if users_without_country %}
+<p class="small mb-3"><i class="bi bi-info-circle me-1"></i>{{ users_without_country }} user{{ users_without_country|pluralize }} chose no country (only working days apply).</p>
+{% endif %}
+
+<div class="section-card">
+    <div class="section-title"><i class="bi bi-plus-circle me-1"></i>Custom holidays</div>
+    <p class="text-muted small mb-3">
+        Add a holiday the sources do not have, for a whole country or only for a region (for example a provincial holiday).
+        It applies to users of that country whose <em>Region</em> is the same; with no region, to the whole country. The regions
+        offered are the ones defined for each country (<code>timetracking/countries.py</code>). The sync never changes or removes these.
+    </p>
+    <form method="post" class="row g-2 align-items-end mb-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_custom">
+        <div class="col-6 col-md-2">
+            <label class="form-label small mb-1" for="custom-country">Country</label>
+            <select name="country" id="custom-country" class="form-select form-select-sm" required>
+                {% for code, name in countries %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small mb-1" for="custom-region">Region <span class="text-muted">(optional)</span></label>
+            <select name="region" id="custom-region" class="form-select form-select-sm">
+                <option value="">Whole country</option>
+                {% for code, country_label, regions in region_groups %}
+                <optgroup label="{{ country_label }}" data-country="{{ code }}">
+                    {% for r in regions %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+                </optgroup>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small mb-1" for="custom-date">Date</label>
+            <input type="date" name="date" id="custom-date" class="form-control form-control-sm" required>
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label small mb-1" for="custom-name">Name</label>
+            <input type="text" name="name" id="custom-name" class="form-control form-control-sm" maxlength="200" required
+                   placeholder="Visita del papa León XIV (Córdoba)">
+        </div>
+        <div class="col-6 col-md-2">
+            <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-plus-lg me-1"></i>Add</button>
+        </div>
+    </form>
+    {% if custom_holidays %}
+    <div class="table-responsive d-none d-md-block">
+        <table class="table table-sm align-middle mb-0">
+            <tbody>
+                {% for h in custom_holidays %}
+                <tr>
+                    <td class="text-nowrap" style="width:130px">{{ h.date|date:"d/m/Y (D)" }}</td>
+                    <td>{{ h.name }}</td>
+                    <td class="text-nowrap"><span class="badge bg-light text-dark border">{{ h.country }}</span>
+                        {% if h.region %}<span class="badge bg-light text-dark border">{{ h.region }}</span>{% else %}<span class="text-muted small">whole country</span>{% endif %}</td>
+                    <td class="text-end" style="width:50px">
+                        <form method="post" class="d-inline" onsubmit="return confirm('Delete this custom holiday?')">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_custom">
+                            <input type="hidden" name="holiday_id" value="{{ h.pk }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="d-md-none">
+        {% for h in custom_holidays %}
+        <div class="d-flex justify-content-between align-items-center border rounded px-2 py-1 mb-1">
+            <div>
+                <div><span class="fw-semibold">{{ h.date|date:"d/m/Y" }}</span> <span class="small">{{ h.name }}</span></div>
+                <div class="small text-muted">{{ h.country }}{% if h.region %} · {{ h.region }}{% else %} · whole country{% endif %}</div>
+            </div>
+            <form method="post" class="mb-0" onsubmit="return confirm('Delete this custom holiday?')">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete_custom">
+                <input type="hidden" name="holiday_id" value="{{ h.pk }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button>
+            </form>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-muted small mb-0">No custom holidays yet.</p>
+    {% endif %}
+</div>
+<script>
+(function () {
+    var country = document.getElementById('custom-country'), region = document.getElementById('custom-region');
+    if (!country || !region) return;
+    function filter() {
+        var selected = region.options[region.selectedIndex];
+        Array.prototype.forEach.call(region.querySelectorAll('optgroup'), function (group) {
+            var show = group.getAttribute('data-country') === country.value;
+            group.hidden = !show; group.disabled = !show;
+        });
+        if (selected && selected.parentNode.tagName === 'OPTGROUP' && selected.parentNode.disabled) region.value = '';
+    }
+    country.addEventListener('change', filter);
+    filter();
+})();
+</script>
+
+{% for section in sections %}
+<div class="section-card">
+    <div class="section-title"><i class="bi bi-flag me-1"></i>{{ section.name }} <span class="text-muted small fw-normal">({{ section.code }} · {{ section.users }} user{{ section.users|pluralize }})</span></div>
+    {% if not section.has_data %}
+    <p class="text-muted small mb-0">No holidays stored for this country yet: users here only get their working days. Use <strong>Sync now</strong>; if it stays empty, the source has no data for it.</p>
+    {% endif %}
+    {% for group in section.groups %}
+    {% if group.items %}
+    <div class="fw-semibold mt-3 mb-1">{{ group.year }}</div>
+    <div class="table-responsive d-none d-md-block">
+        <table class="table table-sm align-middle mb-0">
+            <tbody>
+                {% for h in group.items %}
+                <tr>
+                    <td class="text-nowrap" style="width:110px">{{ h.date|date:"d/m (D)" }}</td>
+                    <td>{{ h.name }}</td>
+                    <td class="text-end"><span class="badge bg-light text-dark border">{{ h.kind|default:"-" }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="d-md-none">
+        {% for h in group.items %}
+        <div class="d-flex justify-content-between align-items-center border rounded px-2 py-1 mb-1">
+            <div><span class="fw-semibold">{{ h.date|date:"d/m" }}</span> <span class="small">{{ h.name }}</span></div>
+            <span class="badge bg-light text-dark border">{{ h.kind|default:"-" }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% elif section.has_data %}
+    <div class="fw-semibold mt-3 mb-1">{{ group.year }} <span class="text-muted small fw-normal">(not synced yet)</span></div>
+    {% endif %}
+    {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}

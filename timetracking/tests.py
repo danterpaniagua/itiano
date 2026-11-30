@@ -1361,6 +1361,7 @@ class DefaultTagsSettingTests(TestCase):
 from io import StringIO  # noqa: E402
 
 from django.core.management import call_command  # noqa: E402
+from django.core.management.base import CommandError  # noqa: E402
 
 from notes.models import Notebook  # noqa: E402
 
@@ -1620,3 +1621,534 @@ class AutoReportSettingsTests(TestCase):
     def test_non_staff_cannot_change_it(self):
         self.client.force_login(User.objects.create_user('agent_t', password='x'))
         self.assertEqual(self.post(weekly='on').status_code, 403)
+
+
+# ---------------------------------------------------------------------------
+# Argentina holidays (v6.1.0)
+# ---------------------------------------------------------------------------
+
+import requests  # noqa: E402
+
+from . import holidays, working_rules  # noqa: E402
+from .models import Holiday  # noqa: E402
+
+
+def sched(**flags):
+    return WorkSchedule(start_time=dt.time(9, 0), end_time=dt.time(18, 0), **flags)
+
+
+def make_holiday(day, name='Feriado', kind='inamovible'):
+    return Holiday.objects.create(date=day, name=name, kind=kind)
+
+
+class WorkingRulesHolidayTests(TestCase):
+    # Oct 3 2026 is a Saturday, Oct 5 a Monday.
+    def test_the_weekday_flags_still_decide_without_holidays(self):
+        self.assertTrue(working_rules.is_working_day(sched(), D(2026, 10, 5)))
+        self.assertFalse(working_rules.is_working_day(sched(), D(2026, 10, 3)))
+
+    def test_a_holiday_is_never_a_working_day(self):
+        make_holiday(D(2026, 10, 5))
+        self.assertFalse(working_rules.is_working_day(sched(), D(2026, 10, 5)))
+        self.assertTrue(working_rules.is_working_day(sched(), D(2026, 10, 6)))
+
+    def test_a_holiday_wins_over_a_working_saturday(self):
+        make_holiday(D(2026, 10, 3))
+        self.assertFalse(working_rules.is_working_day(sched(sat=True), D(2026, 10, 3)))
+        self.assertTrue(working_rules.is_working_day(sched(sat=True), D(2026, 10, 10)))
+
+    def test_all_kinds_count_as_holidays(self):
+        for day, kind in ((5, 'inamovible'), (6, 'trasladable'), (7, 'puente')):
+            make_holiday(D(2026, 10, day), kind=kind)
+        schedule = sched()
+        self.assertEqual([working_rules.is_working_day(schedule, D(2026, 10, d)) for d in (5, 6, 7, 8)],
+                         [False, False, False, True])
+
+    def test_holidays_are_read_once_per_schedule_object(self):
+        make_holiday(D(2026, 10, 5))
+        schedule = sched()
+        with self.assertNumQueries(1):
+            for day in range(1, 29):
+                working_rules.is_working_day(schedule, D(2026, 10, day))
+
+    def test_working_seconds_skips_a_holiday(self):
+        start, end = at(5, '00:00'), at(6, '23:59:59')
+        self.assertEqual(focus_map.working_seconds(sched(), UTC, start, end), 18 * 3600)
+        make_holiday(D(2026, 10, 5))
+        self.assertEqual(focus_map.working_seconds(sched(), UTC, start, end), 9 * 3600)
+
+    def test_a_stay_carried_over_a_holiday_shows_nothing_that_day(self):
+        a = ft('G-A')
+        transitions = {'G-A': [tr(at(2, '20:00'), 'Backlog', 'In Progress')]}   # Friday evening
+        args = dict(start=at(5, '00:00'), end=at(5, '23:59:59'), now=at(6, '00:00'))
+        self.assertEqual(len(focus([a], transitions, **args)['days']), 1)
+        make_holiday(D(2026, 10, 5))
+        self.assertEqual(focus([a], transitions, **args)['days'], [])
+
+
+class HolidaySyncTests(TestCase):
+    @staticmethod
+    def fetcher(data):
+        def fetch(year):
+            value = data[year]
+            if isinstance(value, Exception):
+                raise value
+            return value
+        return fetch
+
+    def test_creates_then_is_idempotent(self):
+        data = {2026: [(D(2026, 1, 1), 'inamovible', 'Año nuevo'), (D(2026, 3, 23), 'puente', 'Puente')]}
+        report = holidays.sync_years([2026], fetch=self.fetcher(data))
+        self.assertEqual((report[2026]['created'], report[2026]['unchanged']), (2, 0))
+        self.assertEqual(Holiday.objects.count(), 2)
+        report = holidays.sync_years([2026], fetch=self.fetcher(data))
+        self.assertEqual((report[2026]['created'], report[2026]['updated'], report[2026]['removed'], report[2026]['unchanged']),
+                         (0, 0, 0, 2))
+
+    def test_updates_a_changed_name_and_removes_a_day_the_api_moved(self):
+        make_holiday(D(2026, 8, 17), 'Paso a la Inmortalidad', 'trasladable')
+        make_holiday(D(2026, 12, 8), 'Inmaculada Concepción', 'inamovible')
+        data = {2026: [(D(2026, 8, 14), 'trasladable', 'Paso a la Inmortalidad'), (D(2026, 12, 8), 'inamovible', 'Inmaculada')]}
+        report = holidays.sync_years([2026], fetch=self.fetcher(data))[2026]
+        self.assertEqual((report['created'], report['updated'], report['removed']), (1, 1, 1))
+        self.assertEqual(sorted(Holiday.objects.values_list('date', flat=True)), [D(2026, 8, 14), D(2026, 12, 8)])
+        self.assertEqual(Holiday.objects.get(date=D(2026, 12, 8)).name, 'Inmaculada')
+
+    def test_other_years_are_not_touched(self):
+        make_holiday(D(2025, 5, 1), 'Trabajo')
+        holidays.sync_years([2026], fetch=self.fetcher({2026: [(D(2026, 5, 1), 'inamovible', 'Trabajo')]}))
+        self.assertTrue(Holiday.objects.filter(date=D(2025, 5, 1)).exists())
+
+    def test_a_failed_year_keeps_what_was_stored(self):
+        make_holiday(D(2026, 1, 1), 'Año nuevo')
+        report = holidays.sync_years([2026], fetch=self.fetcher({2026: holidays.HolidayApiError('down')}))
+        self.assertEqual(report[2026]['error'], 'down')
+        self.assertEqual(Holiday.objects.count(), 1)
+        self.assertIsNone(holidays.last_sync())
+
+    def test_an_empty_answer_removes_nothing(self):
+        make_holiday(D(2026, 1, 1), 'Año nuevo')
+        holidays.sync_years([2026], fetch=self.fetcher({2026: []}))
+        self.assertEqual(Holiday.objects.count(), 1)
+
+    def test_dry_run_writes_nothing(self):
+        data = {2026: [(D(2026, 1, 1), 'inamovible', 'Año nuevo')]}
+        report = holidays.sync_years([2026], dry_run=True, fetch=self.fetcher(data))
+        self.assertEqual(report[2026]['created'], 1)
+        self.assertEqual(Holiday.objects.count(), 0)
+        self.assertIsNone(holidays.last_sync())
+
+    def test_the_last_sync_is_recorded_when_a_year_succeeds(self):
+        data = {2026: [(D(2026, 1, 1), 'inamovible', 'Año nuevo')], 2027: holidays.HolidayApiError('x')}
+        holidays.sync_years([2026, 2027], fetch=self.fetcher(data))
+        self.assertIsNotNone(holidays.last_sync())
+
+    def test_default_years_are_the_first_event_year_to_next_year(self):
+        today = D(2026, 11, 17)
+        self.assertEqual(holidays.default_years(today), [2026, 2027])
+        ticket = JiraTicket.objects.create(issue_key='G-1', title='t', status='Open')
+        JiraEvent.objects.create(ticket=ticket, payload={}, received_at=dt.datetime(2025, 3, 1, tzinfo=UTC))
+        self.assertEqual(holidays.default_years(today), [2025, 2026, 2027])
+
+
+class HolidayApiTests(TestCase):
+    @staticmethod
+    def response(payload):
+        reply = mock.Mock()
+        reply.json.return_value = payload
+        reply.raise_for_status.return_value = None
+        return reply
+
+    def test_parses_the_api_list(self):
+        payload = [{'fecha': '2026-01-01', 'tipo': 'inamovible', 'nombre': 'Año nuevo'},
+                   {'fecha': '2026-03-23', 'tipo': 'puente', 'nombre': 'Puente turístico no laborable'}]
+        with mock.patch('timetracking.holidays.requests.get', return_value=self.response(payload)) as get:
+            items = holidays.fetch_year(2026)
+        self.assertEqual(items, [(D(2026, 1, 1), 'inamovible', 'Año nuevo'),
+                                 (D(2026, 3, 23), 'puente', 'Puente turístico no laborable')])
+        self.assertEqual(get.call_args.args[0], 'https://api.argentinadatos.com/v1/feriados/2026')
+        self.assertEqual(get.call_args.kwargs['timeout'], holidays.TIMEOUT_SECONDS)
+
+    def test_dates_of_another_year_are_ignored(self):
+        payload = [{'fecha': '2027-01-01', 'tipo': 'inamovible', 'nombre': 'x'}]
+        with mock.patch('timetracking.holidays.requests.get', return_value=self.response(payload)):
+            self.assertEqual(holidays.fetch_year(2026), [])
+
+    def test_network_errors_and_bad_payloads_raise_the_api_error(self):
+        with mock.patch('timetracking.holidays.requests.get', side_effect=requests.ConnectionError('down')):
+            with self.assertRaises(holidays.HolidayApiError):
+                holidays.fetch_year(2026)
+        for payload in ({'error': 'x'}, [{'tipo': 'puente'}], [{'fecha': 'not-a-date'}]):
+            with mock.patch('timetracking.holidays.requests.get', return_value=self.response(payload)):
+                with self.assertRaises(holidays.HolidayApiError):
+                    holidays.fetch_year(2026)
+
+
+class SyncHolidaysCommandTests(TestCase):
+    def run_command(self, *args):
+        out, err = StringIO(), StringIO()
+        call_command('sync_holidays', *args, stdout=out, stderr=err)
+        return out.getvalue(), err.getvalue()
+
+    def test_syncs_the_requested_years(self):
+        payload = [(D(2026, 1, 1), 'inamovible', 'Año nuevo')]
+        with mock.patch('timetracking.holidays.fetch_year', return_value=payload):
+            out, _ = self.run_command('--years', '2026')
+        self.assertIn('2026: created 1', out)
+        self.assertEqual(Holiday.objects.count(), 1)
+
+    def test_dry_run_reports_without_writing(self):
+        with mock.patch('timetracking.holidays.fetch_year', return_value=[(D(2026, 1, 1), 'inamovible', 'x')]):
+            out, _ = self.run_command('--years', '2026', '--dry-run')
+        self.assertIn('Dry run', out)
+        self.assertEqual(Holiday.objects.count(), 0)
+
+    def test_a_failed_year_exits_with_an_error_and_keeps_the_data(self):
+        make_holiday(D(2026, 1, 1))
+        with mock.patch('timetracking.holidays.fetch_year', side_effect=holidays.HolidayApiError('down')):
+            with self.assertRaises(CommandError):
+                self.run_command('--years', '2026')
+        self.assertEqual(Holiday.objects.count(), 1)
+
+    def test_countries_can_be_chosen(self):
+        with mock.patch('timetracking.holidays.fetch_year', return_value=[(D(2026, 1, 1), 'public', 'x')]):
+            out, _ = self.run_command('--years', '2026', '--countries', 'py')
+        self.assertIn('PY (Paraguay) 2026: created 1', out)
+        self.assertEqual(list(Holiday.objects.values_list('country', flat=True)), ['PY'])
+
+
+class HolidayCountryRuleTests(TestCase):
+    # Oct 5 2026 is a Monday.
+    def test_only_the_holidays_of_the_schedules_country_count(self):
+        make_holiday(D(2026, 10, 5))
+        Holiday.objects.create(country='PY', date=D(2026, 10, 6), name='Feriado PY', kind='public')
+        self.assertFalse(working_rules.is_working_day(sched(country='AR'), D(2026, 10, 5)))
+        self.assertTrue(working_rules.is_working_day(sched(country='AR'), D(2026, 10, 6)))
+        self.assertTrue(working_rules.is_working_day(sched(country='PY'), D(2026, 10, 5)))
+        self.assertFalse(working_rules.is_working_day(sched(country='PY'), D(2026, 10, 6)))
+
+    def test_no_country_means_only_the_weekly_schedule(self):
+        make_holiday(D(2026, 10, 5))
+        self.assertTrue(working_rules.is_working_day(sched(country=''), D(2026, 10, 5)))
+        self.assertFalse(working_rules.is_working_day(sched(country=''), D(2026, 10, 3)))   # Saturday
+
+    def test_a_country_without_stored_holidays_falls_back_to_the_weekly_schedule(self):
+        make_holiday(D(2026, 10, 5))   # Argentina only
+        self.assertTrue(working_rules.is_working_day(sched(country='UY'), D(2026, 10, 5)))
+        self.assertFalse(working_rules.is_working_day(sched(country='UY'), D(2026, 10, 4)))   # Sunday
+        self.assertTrue(working_rules.is_working_day(sched(country='UY', sun=True), D(2026, 10, 4)))
+
+    def test_working_seconds_follow_the_country(self):
+        Holiday.objects.create(country='PY', date=D(2026, 10, 5), name='Feriado PY', kind='public')
+        start, end = at(5, '00:00'), at(5, '23:59:59')
+        self.assertEqual(focus_map.working_seconds(sched(country='PY'), UTC, start, end), 0)
+        self.assertEqual(focus_map.working_seconds(sched(country='AR'), UTC, start, end), 9 * 3600)
+
+
+class HolidayCountrySyncTests(TestCase):
+    NAGER = [
+        {'date': '2026-01-01', 'localName': 'Año Nuevo', 'name': "New Year's Day", 'global': True, 'types': ['Public']},
+        {'date': '2026-05-02', 'localName': 'Regional', 'name': 'Regional', 'global': False, 'types': ['Public']},
+        {'date': '2026-05-14', 'localName': 'Banco', 'name': 'Bank', 'global': True, 'types': ['Bank']},
+        {'date': '2027-01-01', 'localName': 'Otro año', 'name': 'Other year', 'global': True, 'types': ['Public']},
+    ]
+
+    def test_nager_keeps_national_public_holidays_of_the_year_only(self):
+        reply = mock.Mock()
+        reply.json.return_value = self.NAGER
+        reply.raise_for_status.return_value = None
+        with mock.patch('timetracking.holidays.requests.get', return_value=reply) as get:
+            items = holidays.fetch_year(2026, 'PY')
+        self.assertEqual(items, [(D(2026, 1, 1), 'public', 'Año Nuevo')])
+        self.assertEqual(get.call_args.args[0], 'https://date.nager.at/api/v3/PublicHolidays/2026/PY')
+
+    def test_argentina_still_uses_argentinadatos(self):
+        reply = mock.Mock()
+        reply.json.return_value = [{'fecha': '2026-01-01', 'tipo': 'inamovible', 'nombre': 'Año nuevo'}]
+        reply.raise_for_status.return_value = None
+        with mock.patch('timetracking.holidays.requests.get', return_value=reply) as get:
+            holidays.fetch_year(2026, 'AR')
+        self.assertIn('argentinadatos', get.call_args.args[0])
+
+    def test_active_countries_are_argentina_plus_the_selected_ones(self):
+        self.assertEqual(holidays.active_countries(), ['AR'])
+        for number, country in enumerate(['PY', 'PY', 'UY', '']):
+            WorkSchedule.objects.create(user=User.objects.create_user(f'u{number}', password='x'), country=country)
+        self.assertEqual(holidays.active_countries(), ['AR', 'PY', 'UY'])
+
+    def test_sync_all_stores_each_country_separately(self):
+        def fake(year, country):
+            return [(D(year, 1, 1), 'public', f'Holiday {country}')]
+        WorkSchedule.objects.create(user=User.objects.create_user('py', password='x'), country='PY')
+        with mock.patch('timetracking.holidays.fetch_year', side_effect=fake):
+            report = holidays.sync_all(years=[2026])
+        self.assertEqual(sorted(report), ['AR', 'PY'])
+        self.assertEqual(sorted(Holiday.objects.values_list('country', 'name')), [('AR', 'Holiday AR'), ('PY', 'Holiday PY')])
+
+    def test_the_same_date_can_exist_in_two_countries(self):
+        make_holiday(D(2026, 1, 1))
+        Holiday.objects.create(country='PY', date=D(2026, 1, 1), name='Año Nuevo', kind='public')
+        self.assertEqual(Holiday.objects.count(), 2)
+
+    def test_ensure_country_fetches_only_when_nothing_is_stored_and_never_raises(self):
+        with mock.patch('timetracking.holidays.fetch_year', return_value=[(D(2026, 1, 1), 'public', 'x')]) as fetch:
+            holidays.ensure_country('PY')
+            self.assertTrue(fetch.called)
+            fetch.reset_mock()
+            holidays.ensure_country('PY')   # now stored
+            holidays.ensure_country('')
+            self.assertFalse(fetch.called)
+        with mock.patch('timetracking.holidays.sync_years', side_effect=RuntimeError('boom')):
+            holidays.ensure_country('UY')   # swallowed
+
+
+class HolidaySettingsTests(TestCase):
+    def setUp(self):
+        self.staff = User.objects.create_user('staff_h', password='x', is_staff=True)
+        self.url = reverse('settings-holidays')
+        self.client.force_login(self.staff)
+
+    def test_the_hub_links_to_the_holidays_page_and_time_report_no_longer_has_it(self):
+        self.assertContains(self.client.get(reverse('settings-app')), reverse('settings-holidays'))
+        self.assertNotContains(self.client.get(reverse('settings-time-report')), 'Argentina holidays')
+
+    def test_the_page_has_a_section_per_active_country_with_its_holidays(self):
+        make_holiday(D(2026, 3, 23), 'Puente turístico no laborable', 'puente')
+        WorkSchedule.objects.create(user=self.staff, country='PY')
+        AppSetting.objects.create(key=holidays.LAST_SYNC_KEY, value='2026-11-03T12:00:00+00:00')
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Argentina')
+        self.assertContains(response, 'Paraguay')
+        self.assertContains(response, 'Puente turístico no laborable')
+        self.assertContains(response, 'No holidays stored for this country yet')   # PY has none
+        self.assertContains(response, 'Last sync: 03/Nov/2026')
+        self.assertContains(response, 'manage.py sync_holidays')
+
+    def test_sync_now_runs_the_sync_and_confirms(self):
+        report = {'AR': {2026: {'created': 20, 'updated': 0, 'removed': 0, 'unchanged': 0, 'error': ''}}}
+        with mock.patch('timetracking.holidays.sync_all', return_value=report) as sync:
+            response = self.client.post(self.url, {'action': 'sync_holidays'}, follow=True)
+        self.assertTrue(sync.called)
+        self.assertContains(response, 'Holidays synced (20 changes)')
+
+    def test_sync_now_reports_a_failed_country_year(self):
+        report = {'PY': {2026: {'created': 0, 'updated': 0, 'removed': 0, 'unchanged': 0, 'error': 'down'}}}
+        with mock.patch('timetracking.holidays.sync_all', return_value=report):
+            response = self.client.post(self.url, {'action': 'sync_holidays'}, follow=True)
+        self.assertContains(response, 'Could not fetch: PY 2026')
+
+    def test_non_staff_cannot_open_or_sync(self):
+        self.client.force_login(User.objects.create_user('agent_h', password='x'))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {'action': 'sync_holidays'}).status_code, 403)
+
+
+class UserCountrySettingTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('agent_c', password='x')
+        self.client.force_login(self.user)
+        self.url = reverse('settings-user')
+
+    def save(self, **extra):
+        data = {'section': 'schedule', 'mon': 'on', 'tue': 'on', 'start_time': '09:00', 'end_time': '18:00',
+                'timezone': 'America/Asuncion', **extra}
+        return self.client.post(self.url, data)
+
+    def test_the_form_offers_the_countries_and_defaults_to_argentina(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Country (holidays)')
+        self.assertContains(response, '<option value="AR" selected>Argentina</option>', html=True)
+        self.assertContains(response, 'Paraguay')
+
+    def test_saving_a_country_stores_it_and_fetches_its_holidays_once(self):
+        with mock.patch('settings_hub.views.holidays.ensure_country') as ensure:
+            self.save(country='PY')
+        self.assertEqual(WorkSchedule.objects.get(user=self.user).country, 'PY')
+        ensure.assert_called_once_with('PY')
+
+    def test_none_is_allowed(self):
+        self.save(country='')
+        self.assertEqual(WorkSchedule.objects.get(user=self.user).country, '')
+
+    def test_an_unknown_country_is_rejected_and_nothing_changes(self):
+        WorkSchedule.objects.create(user=self.user, country='AR')
+        response = self.save(country='ZZ')
+        self.assertContains(response, 'Choose a country from the list.')
+        self.assertEqual(WorkSchedule.objects.get(user=self.user).country, 'AR')
+
+
+class CustomHolidayRuleTests(TestCase):
+    # Nov 10 2026 is a Tuesday.
+    def cordoba(self):
+        return Holiday.objects.create(country='AR', region='Córdoba', date=D(2026, 11, 10),
+                                      name='Visita del papa León XIV (Córdoba)', kind='custom', custom=True)
+
+    def test_a_regional_holiday_only_affects_users_of_that_region(self):
+        self.cordoba()
+        self.assertFalse(working_rules.is_working_day(sched(country='AR', region='Córdoba'), D(2026, 11, 10)))
+        self.assertTrue(working_rules.is_working_day(sched(country='AR', region='Mendoza'), D(2026, 11, 10)))
+        self.assertTrue(working_rules.is_working_day(sched(country='AR'), D(2026, 11, 10)))
+
+    def test_region_matching_ignores_case_accents_and_spaces(self):
+        self.cordoba()
+        for region in ('cordoba', 'CÓRDOBA', ' Cordoba '):
+            self.assertFalse(working_rules.is_working_day(sched(country='AR', region=region), D(2026, 11, 10)), region)
+
+    def test_a_regional_holiday_of_another_country_does_not_apply(self):
+        self.cordoba()
+        self.assertTrue(working_rules.is_working_day(sched(country='PY', region='Córdoba'), D(2026, 11, 10)))
+
+    def test_a_custom_holiday_without_region_applies_to_the_whole_country(self):
+        Holiday.objects.create(country='AR', region='', date=D(2026, 11, 11), name='Todos', kind='custom', custom=True)
+        self.assertFalse(working_rules.is_working_day(sched(country='AR'), D(2026, 11, 11)))
+        self.assertFalse(working_rules.is_working_day(sched(country='AR', region='Mendoza'), D(2026, 11, 11)))
+
+    def test_working_seconds_drop_the_regional_holiday_for_that_region_only(self):
+        self.cordoba()
+        start, end = dt.datetime(2026, 11, 10, 0, 0, tzinfo=UTC), dt.datetime(2026, 11, 10, 23, 59, 59, tzinfo=UTC)
+        self.assertEqual(focus_map.working_seconds(sched(country='AR', region='Córdoba'), UTC, start, end), 0)
+        self.assertEqual(focus_map.working_seconds(sched(country='AR', region='Salta'), UTC, start, end), 9 * 3600)
+
+    def test_the_same_date_may_have_different_regions_but_not_duplicates(self):
+        from django.db import IntegrityError
+        self.cordoba()
+        Holiday.objects.create(country='AR', region='Salta', date=D(2026, 11, 10), name='Salta', kind='custom', custom=True)
+        with self.assertRaises(IntegrityError):
+            Holiday.objects.create(country='AR', region='Salta', date=D(2026, 11, 10), name='Again', kind='custom', custom=True)
+
+    def test_the_sync_never_touches_custom_holidays(self):
+        custom = self.cordoba()
+        make_holiday(D(2026, 1, 1), 'Año nuevo')
+        data = {2026: [(D(2026, 1, 1), 'inamovible', 'Año nuevo')]}
+        report = holidays.sync_years([2026], fetch=HolidaySyncTests.fetcher(data))[2026]
+        self.assertEqual(report['removed'], 0)
+        self.assertTrue(Holiday.objects.filter(pk=custom.pk).exists())
+
+    def test_a_custom_whole_country_holiday_wins_over_the_api_on_the_same_date(self):
+        Holiday.objects.create(country='AR', region='', date=D(2026, 11, 9), name='Mine', kind='custom', custom=True)
+        data = {2026: [(D(2026, 11, 9), 'inamovible', 'Visita del papa León XIV')]}
+        report = holidays.sync_years([2026], fetch=HolidaySyncTests.fetcher(data))[2026]
+        self.assertEqual((report['created'], report['unchanged']), (0, 1))
+        holiday = Holiday.objects.get(country='AR', region='', date=D(2026, 11, 9))
+        self.assertEqual((holiday.name, holiday.custom), ('Mine', True))
+
+
+class CustomHolidaySettingsTests(TestCase):
+    def setUp(self):
+        self.staff = User.objects.create_user('staff_ch', password='x', is_staff=True)
+        self.url = reverse('settings-holidays')
+        self.client.force_login(self.staff)
+
+    def add(self, **fields):
+        data = {'action': 'add_custom', 'country': 'AR', 'region': 'Córdoba', 'date': '2026-11-10',
+                'name': 'Visita del papa León XIV (Córdoba)', **fields}
+        return self.client.post(self.url, data, follow=True)
+
+    def test_staff_adds_a_regional_custom_holiday(self):
+        response = self.add()
+        self.assertContains(response, 'Added')
+        holiday = Holiday.objects.get()
+        self.assertEqual((holiday.country, holiday.region, holiday.date, holiday.custom, holiday.kind),
+                         ('AR', 'Córdoba', D(2026, 11, 10), True, 'custom'))
+        self.assertContains(response, 'Visita del papa León XIV (Córdoba)')
+
+    def test_the_region_is_stored_with_its_canonical_spelling(self):
+        self.add(region='cordoba')
+        self.assertEqual(Holiday.objects.get().region, 'Córdoba')
+
+    def test_the_form_offers_the_regions_as_a_dropdown(self):
+        html = self.client.get(self.url).content.decode()
+        self.assertIn('<select name="region" id="custom-region"', html)
+        self.assertIn('<option value="Córdoba">Córdoba</option>', html)
+        self.assertNotIn('list="holiday-regions"', html)
+
+    def test_a_holiday_without_region_is_for_the_whole_country(self):
+        self.add(region='')
+        self.assertEqual(Holiday.objects.get().region, '')
+        self.assertContains(self.client.get(self.url), 'whole country')
+
+    def test_invalid_input_is_rejected(self):
+        for fields in ({'date': 'nope'}, {'date': ''}, {'country': 'ZZ'}, {'name': '  '}, {'region': 'Atlantis'},
+                       {'country': 'PY', 'region': 'Córdoba'}):   # a region must belong to the country
+            self.add(**fields)
+        self.assertEqual(Holiday.objects.count(), 0)
+
+    def test_a_duplicate_country_region_and_date_is_rejected(self):
+        self.add()
+        response = self.add(region='cordoba', name='Again')   # same region, accents / case ignored
+        self.assertContains(response, 'already a holiday')
+        self.assertEqual(Holiday.objects.count(), 1)
+
+    def test_delete_only_removes_custom_holidays(self):
+        api = make_holiday(D(2026, 1, 1), 'Año nuevo')
+        self.add()
+        custom = Holiday.objects.get(custom=True)
+        self.client.post(self.url, {'action': 'delete_custom', 'holiday_id': str(api.pk)})
+        self.assertTrue(Holiday.objects.filter(pk=api.pk).exists())
+        self.client.post(self.url, {'action': 'delete_custom', 'holiday_id': str(custom.pk)})
+        self.assertFalse(Holiday.objects.filter(pk=custom.pk).exists())
+
+    def test_custom_holidays_do_not_appear_in_the_country_sections_twice(self):
+        self.add(name='Feriado provincial de prueba')
+        html = self.client.get(self.url).content.decode()
+        self.assertEqual(html.count('Feriado provincial de prueba'), 2)   # desktop table + mobile card, once each
+
+    def test_non_staff_cannot_add_or_delete(self):
+        self.client.force_login(User.objects.create_user('agent_ch', password='x'))
+        self.assertEqual(self.add().status_code, 403)
+        self.assertEqual(Holiday.objects.count(), 0)
+
+
+class RegionListTests(TestCase):
+    def test_canonical_region_maps_spellings_and_rejects_unknown_ones(self):
+        from timetracking.countries import canonical_region
+        self.assertEqual(canonical_region('AR', 'cordoba'), 'Córdoba')
+        self.assertEqual(canonical_region('AR', ' CÓRDOBA '), 'Córdoba')
+        self.assertEqual(canonical_region('AR', 'Tucuman'), 'Tucumán')
+        self.assertEqual(canonical_region('AR', ''), '')
+        self.assertIsNone(canonical_region('AR', 'Atlantis'))
+        self.assertIsNone(canonical_region('PY', 'Córdoba'))   # PY has no region list
+
+    def test_argentina_lists_its_23_provinces_and_the_autonomous_city(self):
+        from timetracking.countries import regions_for
+        self.assertEqual(len(regions_for('AR')), 24)
+
+
+class UserRegionSettingTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('agent_r', password='x')
+        self.client.force_login(self.user)
+        self.url = reverse('settings-user')
+
+    def save(self, **extra):
+        data = {'section': 'schedule', 'mon': 'on', 'start_time': '09:00', 'end_time': '18:00',
+                'timezone': 'America/Argentina/Cordoba', 'country': 'AR', **extra}
+        return self.client.post(self.url, data)
+
+    def test_the_form_has_a_region_dropdown_grouped_by_country(self):
+        html = self.client.get(self.url).content.decode()
+        self.assertIn('<select name="region" id="schedule-region"', html)
+        self.assertIn('<optgroup label="Argentina" data-country="AR">', html)
+        self.assertIn('<option value="Córdoba" >Córdoba</option>', html)
+        self.assertNotIn('list="region-options"', html)
+
+    def test_the_saved_region_is_preselected(self):
+        WorkSchedule.objects.create(user=self.user, region='Córdoba')
+        self.assertIn('<option value="Córdoba" selected>Córdoba</option>', self.client.get(self.url).content.decode())
+
+    def test_saving_a_region_and_clearing_it(self):
+        self.save(region='Córdoba')
+        self.assertEqual(WorkSchedule.objects.get(user=self.user).region, 'Córdoba')
+        self.save(region='')
+        self.assertEqual(WorkSchedule.objects.get(user=self.user).region, '')
+
+    def test_a_typed_variant_is_stored_with_the_canonical_spelling(self):
+        self.save(region='cordoba')
+        self.assertEqual(WorkSchedule.objects.get(user=self.user).region, 'Córdoba')
+
+    def test_an_unknown_region_or_one_of_another_country_is_rejected(self):
+        WorkSchedule.objects.create(user=self.user, region='Salta')
+        for fields in ({'region': 'Atlantis'}, {'country': 'PY', 'region': 'Córdoba'}, {'country': '', 'region': 'Córdoba'}):
+            response = self.save(**fields)
+            self.assertContains(response, 'Choose a region from the list')
+        self.assertEqual(WorkSchedule.objects.get(user=self.user).region, 'Salta')

@@ -11,6 +11,7 @@ urlpatterns = [
     path('user/channels/<oid:pk>/delete/', views.UserChannelDeleteView.as_view(), name='settings-user-channel-delete'),
     path('app/', views.AppSettingsHubView.as_view(), name='settings-app'),
     path('time-report/', views.TimeReportSettingsView.as_view(), name='settings-time-report'),
+    path('holidays/', views.HolidaysSettingsView.as_view(), name='settings-holidays'),
     path('jira/', views.JiraSettingsView.as_view(), name='settings-jira'),
     path('jira/status/add/', views.JiraStatusAddView.as_view(), name='settings-jira-status-add'),
     path('jira/status/<oid:pk>/delete/', views.JiraStatusDeleteView.as_view(), name='settings-jira-status-delete'),

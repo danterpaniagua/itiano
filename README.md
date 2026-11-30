@@ -93,6 +93,17 @@ python manage.py jira_reconcile          # same as: jira_reconcile by_time
 0 * * * * root cd /path/to/itiano && docker compose exec -T app python manage.py jira_reconcile >> /path/to/itiano/logs/jira_reconcile.log 2>&1
 ```
 
+### Holidays
+
+Public holidays never count as working time. Each user picks a country in Settings → User → Schedule (default Argentina). `sync_holidays` fetches the holidays of Argentina and of every country users selected (Argentina from `api.argentinadatos.com`, the rest from Nager.Date, national holidays only), idempotently. Run it monthly (Settings → Holidays also has a **Sync now** button):
+
+```cron
+# /etc/cron.d/itiano-sync-holidays — monthly
+0 4 1 * * root cd /path/to/itiano && docker compose exec -T app python manage.py sync_holidays >> /path/to/itiano/logs/sync_holidays.log 2>&1
+```
+
+Options: `--years 2026 2027`, `--countries AR PY`, `--dry-run`. If an API is down, the stored holidays are kept. A country without stored holidays only applies the user's working days. Staff can add custom holidays (whole country or one region such as a province) in Settings → Holidays; they apply to users whose Region (a dropdown in Settings → User → Schedule) is the same, and the sync never touches them. The selectable regions live in `timetracking/countries.py` (`REGIONS`, Argentina's provinces to start).
+
 ### Personal Time Report notes
 
 `time_report_close` creates, for every user with a Jira link, a private note with the Time Report prompt of each
