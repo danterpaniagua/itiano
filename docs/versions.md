@@ -1,30 +1,17 @@
 # Itiano — Version Index
 
 ## v1.x
-
 | Version | Title | Status | Link |
 |---|---|---|---|
 | v1.0.0 | Core Foundation | Delivered | [v1/v1.0.0.md](v1/v1.0.0.md) |
-
 ## v2.x
-
-| Version | Title | Status | Link |
-|---|---|---|---|
 | v2.0.0 | Jira Integration | Delivered | [v2/v2.0.0.md](v2/v2.0.0.md) |
 | v2.1.0 | JSON Sandbox | Delivered | [v2/v2.1.0.md](v2/v2.1.0.md) |
 | v2.1.1 | Test Coverage — Jira + Sandbox | Delivered | [v2/v2.1.1.md](v2/v2.1.1.md) |
-
 ## v3.x
-
-| Version | Title | Status | Link |
-|---|---|---|---|
 | v3.0.0 | Automations Engine | Delivered | [v3/v3.0.0.md](v3/v3.0.0.md) |
 | v3.1.0 | Automations Frontend | Delivered | [v3/v3.1.0.md](v3/v3.1.0.md) |
-
 ## v4.x
-
-| Version | Title | Status | Link |
-|---|---|---|---|
 | v4.0.0 | Docs Hub + Ticket Audit Log | Delivered | [v4/v4.0.0.md](v4/v4.0.0.md) |
 | v4.1.0 | Action Deduplication + UI IDs | Delivered | [v4/v4.1.0.md](v4/v4.1.0.md) |
 | v4.2.0 | Per-User Encrypted Clipboard | Delivered | [v4/v4.2.0.md](v4/v4.2.0.md) |
@@ -47,11 +34,7 @@
 | v4.8.0 | Ticket Attachments | Delivered | [v4/v4.8.0.md](v4/v4.8.0.md) |
 | v4.8.1 | Jira Metadata Tab on ITSM Tickets | Delivered | [v4/v4.8.1.md](v4/v4.8.1.md) |
 | v4.8.2 | App Home Navigation | Delivered | [v4/v4.8.2.md](v4/v4.8.2.md) |
-
 ## v5.x
-
-| Version | Title | Status | Link |
-|---|---|---|---|
 | v5.0.0 | Notes | Delivered | [v5/v5.0.0.md](v5/v5.0.0.md) |
 | v5.1.0 | Contacts | Delivered | [v5/v5.1.0.md](v5/v5.1.0.md) |
 | v5.1.1 | Variables Reference (Docs) | Delivered | [v5/v5.1.1.md](v5/v5.1.1.md) |
@@ -147,13 +130,11 @@
 | v5.21.0 | Time Report by Tag (/time/report/): IP, Blocked, Paused in WH, Default Main Projects, Copy as Prompt | Delivered | [v5/v5.21.0.md](v5/v5.21.0.md) |
 | v5.21.1 | Time Report: Paused as Blocked / Overlapped / Total Columns with Total Rows | Delivered | [v5/v5.21.1.md](v5/v5.21.1.md) |
 | v5.22.0 | Auto Personal Time Report Notes (Weekly / Monthly / Other), Personal/Jira Time Report/YYYY/MM Folders, Nested Notebooks | Delivered | [v5/v5.22.0.md](v5/v5.22.0.md) |
-
 ## v6.x
-
-| Version | Title | Status | Link |
-|---|---|---|---|
 | v6.0.0 | MongoDB Replaces PostgreSQL (ObjectId ids, local MongoDB service, legacy data import) | Delivered | [v6/v6.0.0.md](v6/v6.0.0.md) |
-| v6.1.0 | Holidays by Country Do Not Count as Working Time (per-user country, Argentina + Nager.Date sync, one working-day rule, Holidays settings page) | In progress | [../.claude/v6.1.0.md](../.claude/v6.1.0.md) |
+| v6.1.0 | Holidays by Country Do Not Count as Working Time (per-user country, Argentina + Nager.Date sync, one working-day rule, Holidays settings page) | Delivered | [../.claude/v6.1.0.md](../.claude/v6.1.0.md) |
 | v6.2.0 | OpenSpec Adoption (project-local install, config, 18 specs validated against the code, docs synced) | Delivered | [../.claude/v6.2.0.md](../.claude/v6.2.0.md) |
 | v6.2.1 | Fix Vault Import Confirm (notes stored encrypted) | In progress | [../.claude/v6.2.1.md](../.claude/v6.2.1.md) |
 | v6.4.0 | Accessibility and UX Pass (button and field names, real page headings, responsive docs tables) | In progress | [../.claude/v6.4.0.md](../.claude/v6.4.0.md) |
+| v6.2.1 | Fix Vault Import Confirm (notes stored encrypted) | Delivered | [../.claude/v6.2.1.md](../.claude/v6.2.1.md) |
+| v6.2.2 | Fail Startup on Missing or Placeholder SECRET_KEY (DEBUG off) | In progress | [../.claude/v6.2.2.md](../.claude/v6.2.2.md) |

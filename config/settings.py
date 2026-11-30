@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from django_mongodb_backend import parse_uri
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -8,8 +9,15 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 _version_file = BASE_DIR / 'VERSION'
 APP_VERSION = _version_file.read_text().strip() if _version_file.exists() else 'dev'
 
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-placeholder')
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
+
+_INSECURE_SECRET_KEYS = {'', 'django-insecure-placeholder', 'change-me-to-a-random-secret-key'}
+SECRET_KEY = os.environ.get('SECRET_KEY', '')
+if SECRET_KEY in _INSECURE_SECRET_KEYS:
+    if not DEBUG:
+        # The vault and clipboard encryption keys derive from SECRET_KEY: never run with a placeholder.
+        raise ImproperlyConfigured('SECRET_KEY is missing or a placeholder; set a random value (DEBUG=True allows a dev key).')
+    SECRET_KEY = 'django-insecure-placeholder'
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
 INSTALLED_APPS = [
