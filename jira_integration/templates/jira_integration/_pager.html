@@ -1,0 +1,15 @@
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="d-flex flex-wrap gap-2 align-items-center justify-content-between my-3" aria-label="Ticket pages">
+    {% if page_obj.has_previous %}
+    <a class="btn btn-outline-secondary btn-sm" href="?{% if filter_qs %}{{ filter_qs }}&{% endif %}page={{ page_obj.previous_page_number }}">&lsaquo; Prev</a>
+    {% else %}
+    <span class="btn btn-outline-secondary btn-sm disabled">&lsaquo; Prev</span>
+    {% endif %}
+    <span class="small text-muted">{{ page_obj.start_index }}&ndash;{{ page_obj.end_index }} of {{ total_count }}</span>
+    {% if page_obj.has_next %}
+    <a class="btn btn-outline-secondary btn-sm" href="?{% if filter_qs %}{{ filter_qs }}&{% endif %}page={{ page_obj.next_page_number }}">Next &rsaquo;</a>
+    {% else %}
+    <span class="btn btn-outline-secondary btn-sm disabled">Next &rsaquo;</span>
+    {% endif %}
+</nav>
+{% endif %}

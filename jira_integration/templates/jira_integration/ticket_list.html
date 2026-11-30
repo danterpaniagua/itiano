@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
     <h5 class="mb-0 me-auto">Jira Tickets</h5>
-    <span class="text-muted small">{{ tickets|length }} ticket{{ tickets|length|pluralize }}</span>
+    <span class="text-muted small">{{ total_count }} ticket{{ total_count|pluralize }}</span>
     <a href="" class="btn btn-outline-secondary btn-sm" title="Refresh"><i class="bi bi-arrow-clockwise"></i></a>
 </div>
 
@@ -96,7 +96,7 @@
 </div>
 {% endif %}
 
-{% if not tickets %}
+{% if not total_count %}
 <p class="text-muted">No Jira tickets received yet.</p>
 {% else %}
 
@@ -106,19 +106,21 @@
     <div class="card mb-2">
         <div class="card-body py-2 px-3">
             <div class="d-flex justify-content-between align-items-start">
-                <a href="{% url 'jira-ticket-detail' ticket.issue_key %}" class="text-decoration-none text-dark flex-grow-1">
+                <a href="{% url 'jira-ticket-detail' ticket.issue_key %}" class="text-decoration-none text-dark flex-grow-1" style="min-width:0">
                     <div class="fw-semibold">{{ ticket.issue_key }}</div>
-                    <div class="small text-truncate" style="max-width:200px">{{ ticket.title }}</div>
+                    <div class="small text-truncate">{{ ticket.title }}</div>
                     <small class="text-muted">{{ ticket.project_key }} · {{ ticket.issue_type }}</small>
+                    <div class="d-flex flex-wrap gap-1 mt-1">
+                        {% if ticket.is_deleted %}<span class="badge bg-danger">Deleted</span>{% endif %}
+                        <span class="badge bg-secondary">{{ ticket.status }}</span>
+                    </div>
                     {% if ticket.labels %}
                     <div class="d-flex flex-wrap gap-1 mt-1">
                         {% for label in ticket.labels %}<span class="badge bg-light text-dark border">{{ label }}</span>{% endfor %}
                     </div>
                     {% endif %}
                 </a>
-                <div class="d-flex gap-1 align-items-center ms-2">
-                    {% if ticket.is_deleted %}<span class="badge bg-danger text-nowrap">Deleted</span>{% endif %}
-                    <span class="badge bg-secondary text-nowrap">{{ ticket.status }}</span>
+                <div class="d-flex gap-1 align-items-center ms-2 flex-shrink-0">
                     {% if request.user.is_staff and ticket.last_event_pk %}
                     <form method="post" action="{% url 'jira-resend-event' ticket.issue_key ticket.last_event_pk %}"
                           onsubmit="return confirm('Resend last event to Automations?')">
@@ -203,6 +205,8 @@
         </table>
     </div>
 </div>
+
+{% include "jira_integration/_pager.html" %}
 
 {% endif %}
 

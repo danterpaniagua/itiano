@@ -159,6 +159,48 @@ class TicketListViewTests(TestCase):
         self.assertContains(response, 'PROJ-1')
 
 
+class TicketListPaginationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('agent', password='pass')
+        self.client.force_login(self.user)
+        self.url = reverse('jira-ticket-list')
+        JiraTicket.objects.bulk_create([
+            JiraTicket(issue_key=f'PROJ-{i}', title=f'Ticket {i}', status='Done' if i % 2 else 'Open', labels=['ops'] if i % 3 == 0 else [])
+            for i in range(1, 121)
+        ])
+
+    def test_first_page_has_fifty_tickets_and_the_total(self):
+        response = self.client.get(self.url)
+        self.assertEqual(len(response.context['tickets']), 50)
+        self.assertEqual(response.context['total_count'], 120)
+        self.assertContains(response, '1&ndash;50 of 120')
+
+    def test_last_page_has_the_remainder(self):
+        response = self.client.get(self.url, {'page': 3})
+        self.assertEqual(len(response.context['tickets']), 20)
+        self.assertNotContains(response, 'page=4')
+
+    def test_bad_or_out_of_range_page_falls_back(self):
+        self.assertEqual(self.client.get(self.url, {'page': 'abc'}).status_code, 200)
+        self.assertEqual(len(self.client.get(self.url, {'page': 'abc'}).context['tickets']), 50)
+        self.assertEqual(len(self.client.get(self.url, {'page': 99}).context['tickets']), 20)
+
+    def test_filters_are_kept_in_the_page_links_and_total(self):
+        response = self.client.get(self.url, {'statuses': 'Done'})
+        self.assertEqual(response.context['total_count'], 60)
+        self.assertContains(response, 'statuses=Done&amp;page=2')
+
+    def test_single_page_has_no_pager(self):
+        response = self.client.get(self.url, {'statuses': 'Open', 'labels': 'ops'})
+        self.assertLess(response.context['total_count'], 51)
+        self.assertNotContains(response, 'Ticket pages')
+
+    def test_status_badge_is_not_beside_the_action_buttons_on_cards(self):
+        response = self.client.get(self.url)
+        html = response.content.decode()
+        self.assertNotIn('badge bg-secondary text-nowrap', html)
+
+
 class TicketDetailViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('agent', password='pass')
