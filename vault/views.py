@@ -1,3 +1,6 @@
+import json
+
+from cryptography.fernet import InvalidToken
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
@@ -312,6 +315,24 @@ def credential_detail(request, pk):
     })
 
 
+def _stash_import(request, entries):
+    """Keep the parsed import (it holds plaintext secrets) encrypted with the user's key, never plain in the session."""
+    from .crypto import encrypt_for_user
+    request.session['vault_import'] = encrypt_for_user(request.user, json.dumps(entries))
+
+
+def _pop_import(request):
+    """Return the stashed import entries (and drop them from the session), or None if absent or unreadable."""
+    from .crypto import decrypt_for_user
+    token = request.session.pop('vault_import', None)
+    if not token or not isinstance(token, str):
+        return None
+    try:
+        return json.loads(decrypt_for_user(request.user, token))
+    except (InvalidToken, ValueError):
+        return None
+
+
 @login_required
 def import_credentials(request):
     error = None
@@ -349,7 +370,7 @@ def import_credentials(request):
                     for e in entries:
                         e['duplicate'] = e['name'] in existing
                         e['source_tag'] = source_tag
-                    request.session['vault_import'] = entries
+                    _stash_import(request, entries)
                     return render(request, 'vault/import_preview.html', {
                         'entries': entries,
                         'source_tag': source_tag,
@@ -365,7 +386,7 @@ def import_credentials(request):
 @login_required
 @require_POST
 def import_confirm(request):
-    entries = request.session.pop('vault_import', None)
+    entries = _pop_import(request)
     if not entries:
         return redirect('vault-import')
 

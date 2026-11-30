@@ -210,3 +210,55 @@ class ClipboardTtlSettingTests(TestCase):
     def test_settings_page_shows_the_current_value(self):
         self.client.force_login(self.staff)
         self.assertContains(self.client.get(reverse('settings-vault')), 'name="ttl" value="30"')
+
+
+class ImportSessionTests(TestCase):
+    """The parsed import holds plaintext secrets: the session must only carry them encrypted."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('ope_test', password='x')
+        self.client.force_login(self.user)
+        def string(key, value):
+            return f'<String><Key>{key}</Key><Value>{value}</Value></String>'
+
+        self.xml = (
+            '<?xml version="1.0"?><KeePassFile><Root><Group><Entry>'
+            + string('Title', 'Prod DB') + string('UserName', 'admin') + string('Password', SECRET)
+            + string('URL', 'https://db.example.com') + string('Notes', 'root access note')
+            + '</Entry></Group></Root></KeePassFile>'
+        ).encode()
+
+    def _upload(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile('export.xml', self.xml)})
+
+    def test_session_never_holds_plaintext_secrets(self):
+        response = self._upload()
+        self.assertEqual(response.status_code, 200)
+        stored = self.client.session.get('vault_import')
+        self.assertIsInstance(stored, str)
+        self.assertNotIn(SECRET, stored)
+        self.assertNotIn('root access note', stored)
+
+    def test_confirm_creates_credential_with_encrypted_notes(self):
+        from .crypto import decrypt_for_user
+        self._upload()
+        response = self.client.post(reverse('vault-import-confirm'))
+        self.assertRedirects(response, reverse('vault-list'))
+        credential = Credential.objects.get(owner=self.user, name='Prod DB')
+        self.assertNotIn('root access note', credential.encrypted_notes)
+        self.assertEqual(decrypt_for_user(self.user, credential.encrypted_notes), 'root access note')
+        self.assertEqual(decrypt_for_user(self.user, credential.encrypted_password), SECRET)
+        self.assertNotIn('vault_import', self.client.session)
+
+    def test_confirm_without_pending_import_redirects(self):
+        response = self.client.post(reverse('vault-import-confirm'))
+        self.assertRedirects(response, reverse('vault-import'))
+
+    def test_confirm_ignores_tampered_session_value(self):
+        session = self.client.session
+        session['vault_import'] = 'not-a-valid-token'
+        session.save()
+        response = self.client.post(reverse('vault-import-confirm'))
+        self.assertRedirects(response, reverse('vault-import'))
+        self.assertFalse(Credential.objects.filter(owner=self.user).exists())
