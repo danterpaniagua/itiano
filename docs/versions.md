@@ -142,3 +142,4 @@
 | v6.3.1 | Fix Automations 500 and Jira List Pagination / Mobile Overflow | Delivered | [../.claude/v6.3.1.md](../.claude/v6.3.1.md) |
 | v6.4.0 | Accessibility and UX Pass (button and field names, real page headings, responsive docs tables) | Delivered | [../.claude/v6.4.0.md](../.claude/v6.4.0.md) |
 | v6.4.1 | Versions Index Cleanup After Merge (duplicate row, delivered statuses) | In progress | [../.claude/v6.4.1.md](../.claude/v6.4.1.md) |
+| v6.4.2 | Same Date Selection on Every Time Page (date pickers, tolerant formats, repair rules; OpenSpec change v6-4-2) | In progress | [../openspec/changes/v6-4-2/proposal.md](../openspec/changes/v6-4-2/proposal.md) |

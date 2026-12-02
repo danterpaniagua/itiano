@@ -1,0 +1,12 @@
+{# The one custom date-range control for every time page (v6.4.2): native date pickers, ISO values, Apply button.
+   Needs `range_param`, `custom_date_from`, `custom_date_to`; sits inside the page's range <form method="get">. #}
+<input type="date" name="date_from" value="{{ custom_date_from }}"
+       class="form-control form-control-sm" style="width:auto" aria-label="From date">
+<span class="small text-muted">–</span>
+<input type="date" name="date_to" value="{{ custom_date_to }}"
+       class="form-control form-control-sm" style="width:auto" aria-label="To date">
+<button type="submit" name="range" value="custom"
+        class="btn btn-sm btn-{% if range_param == 'custom' %}primary{% else %}outline-secondary{% endif %}"
+        title="Apply custom range" aria-label="Apply custom range">
+    <i class="bi bi-calendar-range"></i>
+</button>

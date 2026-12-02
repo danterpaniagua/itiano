@@ -25,24 +25,15 @@
         <button type="submit" name="range" value="month" class="btn btn-{% if range_param == 'month' %}primary{% else %}outline-secondary{% endif %}">Month</button>
     </div>
     <div class="d-flex flex-wrap gap-1 align-items-center">
-        <input type="text" name="date_from" value="{{ date_from_text }}" placeholder="dd/mmm/yyyy" aria-label="From"
-               class="form-control form-control-sm{% if range_error %} is-invalid{% endif %}" style="width:120px" autocomplete="off">
-        <span class="small text-muted">→</span>
-        <input type="text" name="date_to" value="{{ date_to_text }}" placeholder="dd/mmm/yyyy" aria-label="To"
-               class="form-control form-control-sm{% if range_error %} is-invalid{% endif %}" style="width:120px" autocomplete="off">
-        <button type="submit" name="range" value="custom"
-                class="btn btn-sm btn-{% if range_param == 'custom' %}primary{% else %}outline-secondary{% endif %}">
-            <i class="bi bi-calendar-range"></i> Apply
-        </button>
+        {% include "timetracking/_date_range_inputs.html" %}
     </div>
 </form>
-{% if range_error %}<div class="alert alert-warning py-1 small mb-2">{{ range_error }}</div>{% endif %}
 
 <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
     {# View: Exclusive chain (default) or the entries map #}
     <form method="get" class="d-flex flex-wrap gap-1 align-items-center" id="map-view-form">
         <input type="hidden" name="range" value="{{ range_param }}">
-        {% if range_param == 'custom' %}<input type="hidden" name="date_from" value="{{ date_from_text }}"><input type="hidden" name="date_to" value="{{ date_to_text }}">{% endif %}
+        {% if range_param == 'custom' %}<input type="hidden" name="date_from" value="{{ custom_date_from }}"><input type="hidden" name="date_to" value="{{ custom_date_to }}">{% endif %}
         {% for tag in selected_tags %}<input type="hidden" name="tags" value="{{ tag }}">{% endfor %}
         <span class="small text-muted">View:</span>
         <div class="btn-group btn-group-sm" role="group">
@@ -55,12 +46,12 @@
     {# Tag filter: chips + add #}
     <form method="get" class="d-flex flex-wrap gap-1 align-items-center" id="map-tag-form">
         <input type="hidden" name="range" value="{{ range_param }}">
-        {% if range_param == 'custom' %}<input type="hidden" name="date_from" value="{{ date_from_text }}"><input type="hidden" name="date_to" value="{{ date_to_text }}">{% endif %}
+        {% if range_param == 'custom' %}<input type="hidden" name="date_from" value="{{ custom_date_from }}"><input type="hidden" name="date_to" value="{{ custom_date_to }}">{% endif %}
         {% if view_mode == 'overlap' %}<input type="hidden" name="time" value="overlap">{% endif %}
         {% for tag in selected_tags %}<input type="hidden" name="tags" value="{{ tag }}">{% endfor %}
         {% for tag in selected_tags %}
         <a class="badge text-bg-primary text-decoration-none"
-           href="?range={{ range_param }}{% if range_param == 'custom' %}&date_from={{ date_from_text }}&date_to={{ date_to_text }}{% endif %}{% if view_mode == 'overlap' %}&time=overlap{% endif %}{% for t in selected_tags %}{% if t != tag %}&tags={{ t }}{% endif %}{% endfor %}"
+           href="?range={{ range_param }}{% if range_param == 'custom' %}&date_from={{ custom_date_from }}&date_to={{ custom_date_to }}{% endif %}{% if view_mode == 'overlap' %}&time=overlap{% endif %}{% for t in selected_tags %}{% if t != tag %}&tags={{ t }}{% endif %}{% endfor %}"
            title="Remove {{ tag }}">{{ tag }} &times;</a>
         {% endfor %}
         <select name="tags" class="form-select form-select-sm" style="width:auto" aria-label="Add tag" onchange="this.form.submit()">

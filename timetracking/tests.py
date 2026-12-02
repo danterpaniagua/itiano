@@ -654,6 +654,7 @@ class IpMapViewTests(MapPageMixin, TestCase):
 # ---------------------------------------------------------------------------
 
 from timetracking import focus_map
+from timetracking import date_range
 from timetracking.map_views import format_map_date, parse_map_date
 
 
@@ -820,9 +821,35 @@ class MapDateTests(TestCase):
         self.assertEqual(parse_map_date('23/Oct/2026'), dt.date(2026, 10, 23))
         self.assertEqual(parse_map_date('3/oct/2026'), dt.date(2026, 10, 3))
         self.assertEqual(parse_map_date('2026-10-23'), dt.date(2026, 10, 23))
-        for bad in ('', '31/Feb/2026', '23/Xyz/2026', '23-10-2026'):
+        for bad in ('', '31/Feb/2026', '23/Xyz/2026', '2026/10/23', 'nope'):
             self.assertIsNone(parse_map_date(bad))
         self.assertEqual(format_map_date(dt.date(2026, 10, 3)), '03/Oct/2026')
+
+
+class DateRangeTests(TestCase):
+    """v6.4.2: the one definition of a custom date range for every time page (OpenSpec change v6-4-2)."""
+
+    def test_accepted_formats(self):
+        expected = dt.date(2026, 11, 1)
+        for text in ('2026-11-01', '01/Nov/2026', '1/nov/2026', '01-11-2026', '01/11/2026', '01.11.2026', '01-11-26', ' 01-11-26 '):
+            with self.subTest(text=text):
+                self.assertEqual(date_range.parse_date(text), expected)
+
+    def test_day_comes_before_month(self):
+        self.assertEqual(date_range.parse_date('03-04-26'), dt.date(2026, 4, 3))
+
+    def test_invalid_dates(self):
+        for text in ('', None, '31/02/2026', '32-01-26', '00-01-26', '01-13-26', '23/Xyz/2026', '1-1', 'abc'):
+            with self.subTest(text=text):
+                self.assertIsNone(date_range.parse_date(text))
+
+    def test_repair_rules(self):
+        today = dt.date(2026, 10, 2)
+        self.assertEqual(date_range.resolve_dates('2026-10-01', '2026-10-05', today), (dt.date(2026, 10, 1), dt.date(2026, 10, 5), True))
+        self.assertEqual(date_range.resolve_dates('2026-10-01', '', today), (dt.date(2026, 10, 1), dt.date(2026, 10, 1), True))
+        self.assertEqual(date_range.resolve_dates('2026-10-05', '2026-10-01', today), (dt.date(2026, 10, 5), dt.date(2026, 10, 5), True))
+        self.assertEqual(date_range.resolve_dates('nope', '2026-10-05', today), (today, dt.date(2026, 10, 5), False))
+        self.assertEqual(date_range.resolve_dates('', '', today), (today, today, False))
 
 
 class FocusMapViewTests(MapPageMixin, TestCase):
@@ -850,18 +877,31 @@ class FocusMapViewTests(MapPageMixin, TestCase):
         self.seed()
         response = self.page(range='today')
         self.assertEqual(response.context['range_param'], 'today')
-        response = self.page(range='custom', date_from='01/Oct/2026', date_to='02/Oct/2026')
-        self.assertEqual((response.context['date_from_text'], response.context['date_to_text']), ('01/Oct/2026', '02/Oct/2026'))
-        self.assertEqual(response.context['range_error'], '')
+        response = self.page(range='custom', date_from='01/Oct/2026', date_to='02/Oct/2026')   # old bookmark format still read
+        self.assertEqual((response.context['custom_date_from'], response.context['custom_date_to']), ('2026-10-01', '2026-10-02'))
+        self.assertNotIn('range_error', response.context)
 
-    def test_invalid_range_shows_an_error_and_falls_back_to_week(self):
-        for params in ({'date_from': 'nope', 'date_to': '01/Oct/2026'},
-                       {'date_from': '05/Oct/2026', 'date_to': '01/Oct/2026'}):
-            with self.subTest(params=params):
-                response = self.page(**params)
-                self.assertTrue(response.context['range_error'])
-                self.assertEqual(response.context['range_param'], 'week')
-                self.assertContains(response, 'dd/mmm/yyyy')
+    def test_custom_range_uses_native_date_pickers_with_iso_values(self):
+        response = self.page(range='custom', date_from='01-10-26', date_to='02-10-26')
+        self.assertContains(response, 'type="date" name="date_from" value="2026-10-01"')
+        self.assertContains(response, 'type="date" name="date_to" value="2026-10-02"')
+        self.assertNotContains(response, 'dd/mmm/yyyy')
+
+    def test_typed_numeric_format_in_the_url(self):
+        response = self.page(range='custom', date_from='01-10-26', date_to='02-10-26')
+        self.assertEqual(response.context['range_param'], 'custom')
+        self.assertEqual((response.context['custom_date_from'], response.context['custom_date_to']), ('2026-10-01', '2026-10-02'))
+
+    def test_bad_from_is_repaired_to_today_without_an_error(self):
+        response = self.page(date_from='nope', date_to='01/Oct/2026')
+        self.assertEqual(response.context['range_param'], 'today')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'Enter a valid range')
+
+    def test_reversed_range_is_repaired_to_the_from_day(self):
+        response = self.page(date_from='05/Oct/2026', date_to='01/Oct/2026')
+        self.assertEqual(response.context['range_param'], 'custom')
+        self.assertEqual((response.context['custom_date_from'], response.context['custom_date_to']), ('2026-10-05', '2026-10-05'))
 
     def test_overlap_view_is_the_entries_map(self):
         self.seed()
@@ -897,6 +937,16 @@ class TimeCurrentRouteTests(TestCase):
         self.assertEqual(reverse('timetracking-ticket-timeline', args=['GITIN-1']), '/time/current/ticket/GITIN-1/')
         self.assertEqual(self.client.get('/time/current/').status_code, 200)
         self.assertEqual(self.client.get('/time/current/ticket/GITIN-1/').status_code, 200)
+
+    def test_ticket_timeline_reads_its_dates_like_the_other_time_pages(self):
+        url = '/time/current/ticket/GITIN-1/'
+        response = self.client.get(url, {'date_from': '01-10-26', 'date_to': '03/Oct/2026'})
+        self.assertEqual((response.context['date_from'], response.context['date_to']), ('2026-10-01', '2026-10-03'))
+        missing_to = self.client.get(url, {'date_from': '2026-10-01'})
+        self.assertEqual((missing_to.context['date_from'], missing_to.context['date_to']), ('2026-10-01', '2026-10-01'))
+        reversed_range = self.client.get(url, {'date_from': '2026-10-05', 'date_to': '2026-10-01'})
+        self.assertEqual(reversed_range.context['date_to'], '2026-10-05')
+        self.assertEqual(self.client.get(url, {'date_from': 'bad', 'date_to': 'bad'}).status_code, 200)
 
     def test_links_point_to_the_new_path(self):
         for url in (reverse('timetracking-list'), reverse('timetracking-map'), reverse('dashboard')):
@@ -1155,10 +1205,20 @@ class TagReportViewTests(TagReportBase):
         self.scenario()
         response = self.get(range='custom', date_from='01/Oct/2026', date_to='01/Oct/2026')
         self.assertEqual(response.context['range_param'], 'custom')
-        self.assertEqual(response.context['date_from_text'], '01/Oct/2026')
+        self.assertEqual(response.context['custom_date_from'], '2026-10-01')
         self.assertEqual(self.get(range='month').context['range_param'], 'month')
         self.assertEqual(self.get(range='nonsense').context['range_param'], 'week')
-        self.assertContains(self.get(date_from='bad', date_to='bad'), 'dd/mmm/yyyy')
+        self.assertContains(response, 'type="date" name="date_from" value="2026-10-01"')
+        self.assertNotContains(response, 'dd/mmm/yyyy')
+
+    def test_typed_numeric_dates_and_repairs_match_the_current_page(self):
+        self.scenario()
+        response = self.get(range='custom', date_from='01-10-26', date_to='01-10-26')
+        self.assertEqual((response.context['range_param'], response.context['custom_date_from']), ('custom', '2026-10-01'))
+        repaired = self.get(range='custom', date_from='bad', date_to='bad')
+        self.assertEqual(repaired.status_code, 200)
+        self.assertEqual(repaired.context['range_param'], 'today')
+        self.assertNotContains(repaired, 'Enter a valid range')
 
     def test_login_and_jira_link_required(self):
         self.client.logout()

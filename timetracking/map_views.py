@@ -1,6 +1,5 @@
 """In Progress map page (v5.18.4): /time/map/."""
 import datetime as dt
-import re
 from functools import partial
 
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -13,65 +12,44 @@ from jira_integration.event_data import events_for
 from jira_integration.models import JiraTicket
 from settings_hub.models import get_app_setting, JiraStatusConfig
 
-from . import focus_map, ip_map, working_rules
+from . import date_range, focus_map, ip_map, working_rules
 from .models import WorkSchedule
 from .user_context import jira_account_id_of
 
-MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-_DATE_RE = re.compile(r'^(\d{1,2})/([A-Za-z]{3})/(\d{4})$')
-
-
-def parse_map_date(text):
-    """`dd/mmm/yyyy` (English month abbreviation) or ISO `yyyy-mm-dd`; None when invalid."""
-    text = (text or '').strip()
-    match = _DATE_RE.match(text)
-    if match:
-        month = match.group(2).capitalize()
-        if month not in MONTHS:
-            return None
-        try:
-            return dt.date(int(match.group(3)), MONTHS.index(month) + 1, int(match.group(1)))
-        except ValueError:
-            return None
-    try:
-        return dt.date.fromisoformat(text)
-    except ValueError:
-        return None
-
-
-def format_map_date(day):
-    return f'{day.day:02d}/{MONTHS[day.month - 1]}/{day.year}'
+parse_map_date = date_range.parse_date     # kept names: settings, auto reports and tests import them from here
+format_map_date = date_range.format_date
+MONTHS = date_range.MONTHS
 
 
 def resolve_range(params, tz, now):
-    """-> (range_param, start_dt, end_dt, from_text, to_text, error). Same windows as the report."""
+    """-> (range_param, start_dt, end_dt, from_iso, to_iso). Same windows as the Current page; the custom range follows
+    `date_range` (v6.4.2): a bad From falls back to today, a bad or reversed To to From. The ISO texts are only set for a
+    custom range (they fill the date pickers)."""
     now_local = now.astimezone(tz)
     range_param = params.get('range', 'week')
     if range_param not in ('today', 'week', 'month', 'custom'):
         range_param = 'week'
-    from_text = to_text = error = ''
+    from_iso = to_iso = ''
 
     def midnight(local_dt):
         return local_dt.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc)
 
     if range_param == 'custom':
-        date_from = parse_map_date(params.get('date_from', ''))
-        date_to = parse_map_date(params.get('date_to', ''))
-        if date_from is None or date_to is None or date_to < date_from:
-            error = 'Enter a valid range as dd/mmm/yyyy (for example 23/Oct/2026), From before To.'
-            range_param = 'week'
-        else:
-            from_text, to_text = format_map_date(date_from), format_map_date(date_to)
-            start_dt = dt.datetime(date_from.year, date_from.month, date_from.day, tzinfo=tz).astimezone(dt.timezone.utc)
-            end_dt = dt.datetime(date_to.year, date_to.month, date_to.day, 23, 59, 59, tzinfo=tz).astimezone(dt.timezone.utc)
-            return range_param, start_dt, min(end_dt, now), from_text, to_text, error
+        date_from, date_to, from_ok = date_range.resolve_dates(
+            params.get('date_from', ''), params.get('date_to', ''), now_local.date())
+        from_iso, to_iso = date_from.isoformat(), date_to.isoformat()
+        start_dt = dt.datetime(date_from.year, date_from.month, date_from.day, tzinfo=tz).astimezone(dt.timezone.utc)
+        end_dt = dt.datetime(date_to.year, date_to.month, date_to.day, 23, 59, 59, tzinfo=tz).astimezone(dt.timezone.utc)
+        if not from_ok:
+            range_param = 'today'
+        return range_param, start_dt, min(end_dt, now), from_iso, to_iso
     if range_param == 'today':
         start_dt = midnight(now_local)
     elif range_param == 'week':
         start_dt = midnight(now_local - dt.timedelta(days=7))
     else:
         start_dt = midnight(now_local - dt.timedelta(days=30))
-    return range_param, start_dt, now, from_text, to_text, error
+    return range_param, start_dt, now, from_iso, to_iso
 
 
 class TimeMapView(LoginRequiredMixin, View):
@@ -82,7 +60,7 @@ class TimeMapView(LoginRequiredMixin, View):
         tz = working_rules.schedule_timezone(schedule)
 
         now = timezone.now()
-        range_param, start_dt, end_dt, from_text, to_text, range_error = resolve_range(request.GET, tz, now)
+        range_param, start_dt, end_dt, from_iso, to_iso = resolve_range(request.GET, tz, now)
         view_mode = 'overlap' if request.GET.get('time') == 'overlap' else 'exclusive'
         selected_tags = [t for t in request.GET.getlist('tags') if t]
 
@@ -120,8 +98,8 @@ class TimeMapView(LoginRequiredMixin, View):
         working = partial(focus_map.working_seconds, schedule, tz)
         context = {
             'jira_account_id': jira_account_id, 'jira_username': jira_username,
-            'range_param': range_param, 'date_from_text': from_text, 'date_to_text': to_text,
-            'range_error': range_error, 'view_mode': view_mode,
+            'range_param': range_param, 'custom_date_from': from_iso, 'custom_date_to': to_iso,
+            'view_mode': view_mode,
             'selected_tags': selected_tags, 'all_tags': all_tags, 'selected_statuses': [],
             'jira_base_url': get_app_setting('jira_base_url', '').rstrip('/'),
             'range_start': start_dt.astimezone(tz), 'range_end': end_dt.astimezone(tz),

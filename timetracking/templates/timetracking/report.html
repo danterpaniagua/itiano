@@ -32,16 +32,7 @@
         </button>
         {# Custom date range #}
         <div class="cur-filter d-flex flex-wrap gap-1 align-items-center">
-            <input type="date" name="date_from" value="{{ custom_date_from }}"
-                   class="form-control form-control-sm" style="width:auto" aria-label="From date">
-            <span class="small text-muted">–</span>
-            <input type="date" name="date_to" value="{{ custom_date_to }}"
-                   class="form-control form-control-sm" style="width:auto" aria-label="To date">
-            <button type="submit" name="range" value="custom"
-                    class="btn btn-sm btn-{% if range_param == 'custom' %}primary{% else %}outline-secondary{% endif %}"
-                    title="Apply custom range" aria-label="Apply custom range">
-                <i class="bi bi-calendar-range"></i>
-            </button>
+            {% include "timetracking/_date_range_inputs.html" %}
         </div>
     </form>
     {# Time counting mode — page-wide; carries range and filters #}

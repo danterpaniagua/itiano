@@ -44,7 +44,7 @@ class _Report:
 
         self.now = now or timezone.now()
         (self.range_param, self.start, self.end,
-         self.from_text, self.to_text, self.range_error) = resolve_range(params, self.tz, self.now)
+         self.from_iso, self.to_iso) = resolve_range(params, self.tz, self.now)
         self.selected_tags = [t for t in params.getlist('tags') if t]
         self.default_tags = tag_report.default_tags()
         self.tags = self.selected_tags or self.default_tags
@@ -113,8 +113,8 @@ class TimeReportView(LoginRequiredMixin, View):
         report = _Report(request.user, request.GET)
         return render(request, 'timetracking/tag_report.html', {
             'jira_account_id': report.jira_account_id, 'jira_username': report.jira_username,
-            'range_param': report.range_param, 'date_from_text': report.from_text,
-            'date_to_text': report.to_text, 'range_error': report.range_error,
+            'range_param': report.range_param, 'custom_date_from': report.from_iso,
+            'custom_date_to': report.to_iso,
             'selected_tags': report.selected_tags, 'default_tags': report.default_tags,
             'all_tags': report.all_tags, 'sections': report.sections, 'totals': report.totals,
             'jira_base_url': get_app_setting('jira_base_url', '').rstrip('/'),

@@ -12,7 +12,7 @@ from jira_integration.models import JiraEvent, JiraTicket
 from settings_hub.models import get_app_setting, JiraStatusConfig
 
 from .models import ReportProject, TimeEntry, WorkSchedule
-from . import working_rules
+from . import date_range, working_rules
 from .user_context import jira_account_id_of
 from .working_rules import is_working_day
 
@@ -221,22 +221,11 @@ class DailyReportView(LoginRequiredMixin, View):
         custom_date_to = ''
 
         if range_param == 'custom':
-            try:
-                custom_date_from = request.GET.get('date_from', '')
-                df = dt_module.date.fromisoformat(custom_date_from)
-            except ValueError:
-                df = now_local.date()
-                custom_date_from = df.isoformat()
+            df, dt_val, from_ok = date_range.resolve_dates(
+                request.GET.get('date_from', ''), request.GET.get('date_to', ''), now_local.date())
+            custom_date_from, custom_date_to = df.isoformat(), dt_val.isoformat()
+            if not from_ok:
                 range_param = 'today'
-            try:
-                custom_date_to = request.GET.get('date_to', '')
-                dt_val = dt_module.date.fromisoformat(custom_date_to)
-            except ValueError:
-                dt_val = df
-                custom_date_to = dt_val.isoformat()
-            if dt_val < df:
-                dt_val = df
-                custom_date_to = dt_val.isoformat()
             start_dt = dt_module.datetime(df.year, df.month, df.day, tzinfo=user_tz).astimezone(dt_module.timezone.utc)
             # end of range = end of date_to in user tz
             now = dt_module.datetime(dt_val.year, dt_val.month, dt_val.day,
@@ -1709,19 +1698,8 @@ class TicketTimelineView(LoginRequiredMixin, View):
         now = timezone.now()
         today_local = now.astimezone(user_tz).date()
 
-        date_from_str = request.GET.get('date_from', '')
-        date_to_str = request.GET.get('date_to', '')
-        try:
-            date_from = dt_module.date.fromisoformat(date_from_str)
-        except ValueError:
-            date_from = today_local
-        try:
-            date_to = dt_module.date.fromisoformat(date_to_str)
-        except ValueError:
-            date_to = today_local
-
-        if date_to < date_from:
-            date_to = date_from
+        date_from, date_to, _from_ok = date_range.resolve_dates(
+            request.GET.get('date_from', ''), request.GET.get('date_to', ''), today_local)
 
         # Convert local date range to UTC-aware boundaries
         start_dt = dt_module.datetime(date_from.year, date_from.month, date_from.day,
