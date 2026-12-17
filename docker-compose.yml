@@ -33,6 +33,12 @@ services:
   mongo:
     image: mongo:8
     command: ["--replSet", "rs0", "--bind_ip_all"]
+    # The default soft limit here is 1024 open files; mongod exhausts it ("Too many open files"), stops accepting
+    # connections and the healthcheck, and with it the app's depends_on, never recovers. MongoDB recommends 64000.
+    ulimits:
+      nofile:
+        soft: 64000
+        hard: 64000
     volumes:
       - mongo_data:/data/db
     healthcheck:
