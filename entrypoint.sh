@@ -61,6 +61,6 @@ exec gunicorn config.wsgi:application \
   --workers 2 \
   --timeout 120 \
   --graceful-timeout 30 \
-  --access-logfile /app/logs/access.log \
-  --error-logfile /app/logs/error.log \
+  --access-logfile - \
+  --error-logfile - \
   "${SSL_ARGS[@]}"

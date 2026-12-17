@@ -32,6 +32,8 @@ def create_version(sender, instance, created, **kwargs):
             changed.append('notes shared' if instance.notes_shared else 'notes unshared')
     else:
         changed.append('created')
+    # Events that leave no trace in the snapshot columns (a move, a duplicate-review decision) name themselves.
+    changed.extend(getattr(instance, '_extra_changes', None) or [])
 
     CredentialVersion.objects.create(
         credential=instance,

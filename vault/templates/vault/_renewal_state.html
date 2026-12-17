@@ -1,0 +1,10 @@
+{# Renewal warning for a credential `c` below the policy: red once the date has passed. #}
+{% if c.below_policy %}
+    {% if c.renewal_overdue %}
+    <span class="badge bg-danger" title="Renewal date passed">Past renewal {{ c.renew_by|date:"Y-m-d" }}</span>
+    {% elif c.renew_by %}
+    <span class="small text-warning-emphasis"><i class="bi bi-exclamation-triangle text-warning"></i> renew by {{ c.renew_by|date:"Y-m-d" }}</span>
+    {% else %}
+    <span class="small text-warning-emphasis"><i class="bi bi-exclamation-triangle text-warning"></i> below policy</span>
+    {% endif %}
+{% endif %}

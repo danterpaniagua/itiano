@@ -31,6 +31,7 @@ urlpatterns = [
     path('categories/<oid:pk>/delete/', views.CategoryDeleteView.as_view(), name='settings-category-delete'),
     path('vault/', views.VaultSettingsView.as_view(), name='settings-vault'),
     path('vault/clipboard-ttl/', views.VaultClipboardTtlView.as_view(), name='settings-vault-clipboard-ttl'),
+    path('vault/password-policy/', views.VaultPasswordPolicyView.as_view(), name='settings-vault-password-policy'),
     path('vault/teams/create/', views.TeamCreateView.as_view(), name='settings-vault-team-create'),
     path('vault/teams/<oid:pk>/edit/', views.TeamEditView.as_view(), name='settings-vault-team-edit'),
     path('vault/teams/<oid:pk>/members/add/', views.TeamMemberAddView.as_view(), name='settings-vault-team-member-add'),

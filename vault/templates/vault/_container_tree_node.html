@@ -5,6 +5,7 @@ collapsible-children id, so prefixes must not collide across groups).
 {% endcomment %}
 <div class="vtree-row-wrap{% if depth > 0 %} vtree-child{% endif %}">
     <a href="{% url 'vault-list' %}?container={{ node.pk }}{% if tag_filter %}&tag={{ tag_filter }}{% endif %}{% if q %}&q={{ q }}{% endif %}"
+       {% if node.can_write %}data-drop-container="{{ node.pk }}"{% endif %}
        class="vtree-link{% if container_filter == node.pk|stringformat:'s' %} active{% endif %}">
         <i class="bi {% if depth > 0 %}bi-folder2{% else %}bi-folder{% endif %}"></i> {{ node.name }}
         <span class="badge {% if container_filter == node.pk|stringformat:'s' %}bg-primary{% else %}bg-light text-secondary border{% endif %} vtree-count">{{ node.visible_count }}</span>

@@ -1,0 +1,6 @@
+{# Icon for a credential type. Usage: {% include 'vault/_type_icon.html' with type=c.credential_type %} #}
+{% if type == 'password' %}<i class="bi bi-key-fill text-primary" title="Password" aria-label="Password"></i>
+{% elif type == 'ssh_key' %}<i class="bi bi-terminal-fill" style="color:#6f42c1" title="SSH Key" aria-label="SSH Key"></i>
+{% elif type == 'certificate' %}<i class="bi bi-shield-lock-fill text-success" title="Certificate" aria-label="Certificate"></i>
+{% elif type == 'api_key' %}<i class="bi bi-braces" style="color:#fd7e14" title="API Key" aria-label="API Key"></i>
+{% else %}<i class="bi bi-lock-fill text-secondary" title="Secret" aria-label="Secret"></i>{% endif %}

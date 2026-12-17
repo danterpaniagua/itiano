@@ -14,6 +14,7 @@ from notifications.models import notify
 
 from .forms import ContainerQuickCreateForm, CredentialForm
 from .models import Container, ContainerAccess, Credential, Tag
+from .policy import get_policy
 from bson import ObjectId
 
 
@@ -55,6 +56,21 @@ def _can_edit(user, credential):
     return False
 
 
+def _past_renewal_filter():
+    from django.utils import timezone
+    return {'below_policy': True, 'renew_by__lt': timezone.now()}
+
+
+# ?score= values for the vault list (v6.5.0). Unscored means a scored type that has no score yet.
+SCORE_FILTERS = {
+    'weak': lambda: {'password_score__in': [0, 1]},
+    'fair': lambda: {'password_score': 2},
+    'strong': lambda: {'password_score__in': [3, 4]},
+    'unscored': lambda: {'password_score__isnull': True, 'credential_type__in': list(Credential.SCORED_TYPES)},
+    'past': _past_renewal_filter,
+}
+
+
 @login_required
 def credential_list(request):
     tag_filter = request.GET.get('tag', '')
@@ -68,6 +84,11 @@ def credential_list(request):
         credentials = credentials.filter(
             Q(name__icontains=q) | Q(username__icontains=q) | Q(url__icontains=q)
         )
+    score_filter = request.GET.get('score', '')
+    if score_filter in SCORE_FILTERS:
+        credentials = credentials.filter(**SCORE_FILTERS[score_filter]())
+    else:
+        score_filter = ''
     if container_filter == 'none':
         credentials = credentials.filter(container__isnull=True)
     elif container_filter and ObjectId.is_valid(container_filter):  # old numeric ids in bookmarks are ignored
@@ -90,6 +111,14 @@ def credential_list(request):
             tags_of.setdefault(credential_id, []).append(tag_by_id[tag_id])
     for c in credentials:
         c.tag_list = sorted(tags_of.get(c.pk, []), key=lambda t: t.name)
+    # Only unresolved groups show an icon; a resolved group leaves its winner looking like any other credential.
+    from .models import DuplicateGroup
+    group_state = dict(DuplicateGroup.objects.filter(
+        pk__in={c.duplicate_group_id for c in credentials if c.duplicate_group_id},
+    ).values_list('pk', 'state'))
+    for c in credentials:
+        state = group_state.get(c.duplicate_group_id, '')
+        c.dup_state = state if state in (DuplicateGroup.STATE_PENDING, DuplicateGroup.STATE_NONE_RIGHT) else ''
 
     all_tags = Tag.objects.filter(credentials__in=_visible_credentials(request.user)).distinct()
 
@@ -121,9 +150,23 @@ def credential_list(request):
         container_id__in=[c.pk for c in accessible_containers],
     ).select_related('team'):
         grants_of.setdefault(grant.container_id, []).append(grant)
+    from .moves import writable_containers
+    writable_ids = set(writable_containers(request.user).values_list('pk', flat=True))
+    container_by_id = {c.pk: c for c in accessible_containers}
     for c in accessible_containers:
         c.visible_count = visible_per_container.get(c.pk, 0)
         c.grants = grants_of.get(c.pk, [])
+        c.can_write = c.pk in writable_ids
+
+    def _path(container):
+        parts = []
+        while container is not None and len(parts) < 20:
+            parts.append(container.name)
+            container = container_by_id.get(container.parent_id)
+        return ' / '.join(reversed(parts))
+
+    move_targets = [{'pk': c.pk, 'path': _path(c)} for c in accessible_containers if c.can_write]
+    move_targets.sort(key=lambda t: t['path'].lower())
 
     def _build_tree(containers):
         """Nest a flat, name-ordered container list into root nodes with
@@ -158,11 +201,14 @@ def credential_list(request):
         'tag_filter': tag_filter,
         'q': q,
         'container_filter': container_filter,
+        'score_filter': score_filter,
         'personal_containers': personal_containers,
         'shared_by_team': shared_by_team,
         'personal_count': personal_count,
         'total_visible_count': len(visible_pairs),
         'clipboard_ttl': clipboard_ttl_seconds(),
+        'move_targets': move_targets,
+        'pending_groups': DuplicateGroup.objects.filter(owner=request.user, state=DuplicateGroup.STATE_PENDING).count(),
     })
 
 
@@ -177,7 +223,14 @@ def container_create(request):
 
 @login_required
 def credential_create(request):
-    form = CredentialForm(request.POST or None, user=request.user)
+    # Coming from a folder in the list: preselect that container, but only if the user may write into it.
+    initial = {}
+    folder = request.GET.get('container', '')
+    if folder and ObjectId.is_valid(folder):
+        from .moves import writable_containers
+        if writable_containers(request.user).filter(pk=folder).exists():
+            initial['container'] = folder
+    form = CredentialForm(request.POST or None, initial=initial, user=request.user)
     if form.is_valid():
         credential = form.save(commit=False)
         credential.owner = request.user
@@ -186,9 +239,12 @@ def credential_create(request):
         form._save_tags(credential)
         if credential.visibility == Credential.VIS_TEAM and credential.team_id:
             _notify_credential_shared(request, credential)
+        if credential.container_id:
+            return redirect(f"{reverse('vault-list')}?container={credential.container_id}")
         return redirect('vault-list')
     return render(request, 'vault/credential_form.html', {
         'form': form,
+        'policy': get_policy(),
         'title': 'New Credential',
     })
 
@@ -219,6 +275,7 @@ def credential_edit(request, pk):
     history = credential.versions.select_related('changed_by')[:20]
     return render(request, 'vault/credential_form.html', {
         'form': form,
+        'policy': get_policy(),
         'title': 'Edit Credential',
         'credential': credential,
         'history': history,
@@ -306,7 +363,12 @@ def credential_detail(request, pk):
         for slot, field in CREDENTIAL_COPY_FIELDS.get(credential.credential_type, {}).items()
         if getattr(credential, field)
     ]
+    from .models import DuplicateGroup
+    from .review import migration_rows
+    dup_state = credential.duplicate_group.state if credential.duplicate_group_id else ''
     return render(request, 'vault/credential_detail.html', {
+        'migration': migration_rows(credential),
+        'dup_state': dup_state if dup_state in (DuplicateGroup.STATE_PENDING, DuplicateGroup.STATE_NONE_RIGHT) else '',
         'credential': credential,
         'can_edit': _can_edit(request.user, credential),
         'secret_rows': secret_rows,
@@ -315,103 +377,271 @@ def credential_detail(request, pk):
     })
 
 
-def _stash_import(request, entries):
+def _stash_import(request, payload):
     """Keep the parsed import (it holds plaintext secrets) encrypted with the user's key, never plain in the session."""
     from .crypto import encrypt_for_user
-    request.session['vault_import'] = encrypt_for_user(request.user, json.dumps(entries))
+    request.session['vault_import'] = encrypt_for_user(request.user, json.dumps(payload))
 
 
 def _pop_import(request):
-    """Return the stashed import entries (and drop them from the session), or None if absent or unreadable."""
+    """Return the stashed import payload (and drop it from the session), or None if absent or unreadable."""
     from .crypto import decrypt_for_user
     token = request.session.pop('vault_import', None)
     if not token or not isinstance(token, str):
         return None
     try:
-        return json.loads(decrypt_for_user(request.user, token))
+        payload = json.loads(decrypt_for_user(request.user, token))
     except (InvalidToken, ValueError):
         return None
+    if not isinstance(payload, dict) or not payload.get('entries') or not payload.get('file_hash'):
+        return None
+    return payload
+
+
+MATCH_LABELS = {'uuid': 'Same UUID', 'fallback': 'Name + username + URL', '': 'No match'}
+
+
+def _parse_upload(uploaded, password):
+    """Parse an uploaded .kdbx or .xml; returns (entries, source_tag) or (None, None) for another file type."""
+    import os
+    import tempfile
+    filename = uploaded.name.lower()
+    if filename.endswith('.kdbx'):
+        from .importer import parse_kdbx
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.kdbx') as tmp:
+            for chunk in uploaded.chunks():
+                tmp.write(chunk)
+            tmp_path = tmp.name
+        try:
+            return parse_kdbx(tmp_path, password), 'keepass'
+        finally:
+            os.unlink(tmp_path)
+    if filename.endswith('.xml'):
+        from .importer import parse_xml
+        return parse_xml(uploaded), 'keepassx'
+    return None, None
 
 
 @login_required
 def import_credentials(request):
     error = None
+    label = request.POST.get('label')
     if request.method == 'POST':
         uploaded = request.FILES.get('file')
         if not uploaded:
             error = 'Please select a file.'
+        elif label is not None and not label.strip():
+            error = 'Source label is required.'
         else:
-            filename = uploaded.name.lower()
+            label = (label or uploaded.name).strip()[:200]
             try:
-                if filename.endswith('.kdbx'):
-                    from .importer import parse_kdbx
-                    import tempfile, os
-                    with tempfile.NamedTemporaryFile(delete=False, suffix='.kdbx') as tmp:
-                        for chunk in uploaded.chunks():
-                            tmp.write(chunk)
-                        tmp_path = tmp.name
-                    try:
-                        entries = parse_kdbx(tmp_path, request.POST.get('password', ''))
-                    finally:
-                        os.unlink(tmp_path)
-                    source_tag = 'keepass'
-                elif filename.endswith('.xml'):
-                    from .importer import parse_xml
-                    entries = parse_xml(uploaded)
-                    source_tag = 'keepassx'
-                else:
+                import hashlib
+                from .models import ImportSource
+                from .origins import classify
+                digest = hashlib.sha256()
+                for chunk in uploaded.chunks():
+                    digest.update(chunk)
+                uploaded.seek(0)
+                entries, source_tag = _parse_upload(uploaded, request.POST.get('password', ''))
+                if entries is None:
                     error = 'Unsupported file type. Use .kdbx or .xml.'
-                    entries = None
-
-                if entries is not None:
-                    existing = set(
-                        Credential.objects.filter(owner=request.user).exclude(is_deleted=True).values_list('name', flat=True)
-                    )
+                else:
+                    file_hash = digest.hexdigest()
                     for e in entries:
-                        e['duplicate'] = e['name'] in existing
                         e['source_tag'] = source_tag
-                    _stash_import(request, entries)
+                    _stash_import(request, {
+                        'label': label, 'file_name': uploaded.name, 'file_hash': file_hash, 'entries': entries,
+                    })
+                    cache = {}
+                    rows = []
+                    for e in entries:
+                        result = classify(request.user, e, cache)
+                        rows.append({**e, 'basis': MATCH_LABELS[result['basis']], 'outcome': result['outcome']})
                     return render(request, 'vault/import_preview.html', {
-                        'entries': entries,
+                        'entries': rows,
+                        'label': label,
+                        'file_name': uploaded.name,
                         'source_tag': source_tag,
-                        'new_count': sum(1 for e in entries if not e['duplicate']),
-                        'skip_count': sum(1 for e in entries if e['duplicate']),
+                        'new_count': sum(1 for r in rows if r['outcome'] == 'new'),
+                        'identical_count': sum(1 for r in rows if r['outcome'] == 'identical'),
+                        'differing_count': sum(1 for r in rows if r['outcome'] == 'differing'),
+                        'already_imported': ImportSource.objects.filter(user=request.user, file_hash=file_hash).exists(),
                     })
             except Exception as exc:
                 error = f'Failed to parse file: {exc}'
 
-    return render(request, 'vault/import_form.html', {'error': error})
+    return render(request, 'vault/import_form.html', {'error': error, 'label': label or ''})
 
 
 @login_required
 @require_POST
 def import_confirm(request):
-    entries = _pop_import(request)
-    if not entries:
+    from django.contrib import messages
+    payload = _pop_import(request)
+    if not payload:
         return redirect('vault-import')
 
-    existing = set(Credential.objects.filter(owner=request.user).exclude(is_deleted=True).values_list('name', flat=True))
-    from .crypto import encrypt_for_user
+    from .models import ImportSource
+    from .origins import apply_import
+    if ImportSource.objects.filter(user=request.user, file_hash=payload['file_hash']).exists():
+        messages.info(request, 'This file was already imported, so nothing was added.')
+        return redirect('vault-list')
 
-    for e in entries:
-        if e['name'] in existing:
-            continue
-        cred = Credential(
-            owner=request.user,
-            credential_type=Credential.TYPE_PASSWORD,
-            name=e['name'],
-            url=e['url'],
-            username=e['username'],
-            encrypted_notes=encrypt_for_user(request.user, e['notes']) if e['notes'] else '',
-            encrypted_password=encrypt_for_user(request.user, e['password']) if e['password'] else '',
-        )
-        cred._changed_by = request.user
-        cred.save()
-        tag_names = list(e.get('tags') or [])
-        if e.get('source_tag'):
-            tag_names.append(e['source_tag'])
-        if tag_names:
-            tags = [Tag.objects.get_or_create(name=t)[0] for t in tag_names]
-            cred.tags.set(tags)
+    source = ImportSource.objects.create(
+        user=request.user, label=payload['label'], file_name=payload['file_name'], file_hash=payload['file_hash'],
+    )
+    counts = apply_import(request.user, source, payload['entries'])
+    messages.success(
+        request,
+        f"Imported from {source.label}: {counts['new']} new, {counts['identical']} identical, "
+        f"{counts['differing']} to review.",
+    )
+    return redirect('vault-list')
 
+
+def _review_redirect(state='pending'):
+    return redirect(f"{reverse('vault-review')}?state={state}")
+
+
+@login_required
+def review_list(request):
+    from .models import DuplicateGroup
+    from .review import build_group_view
+    state = request.GET.get('state', DuplicateGroup.STATE_PENDING)
+    if state not in dict(DuplicateGroup.STATES):
+        state = DuplicateGroup.STATE_PENDING
+    mine = DuplicateGroup.objects.filter(owner=request.user)
+    counts = {key: mine.filter(state=key).count() for key, _ in DuplicateGroup.STATES}
+    cache = {}
+    groups = [build_group_view(g, request.user, cache) for g in mine.filter(state=state)]
+    return render(request, 'vault/duplicate_review.html', {
+        'groups': [g for g in groups if g['cards']],
+        'state': state,
+        'state_filters': [(key, label, counts[key]) for key, label in DuplicateGroup.STATES],
+    })
+
+
+def _review_action(request, pk, action):
+    from django.contrib import messages
+    from .models import DuplicateGroup
+    from .review import ReviewError
+    group = get_object_or_404(DuplicateGroup, pk=pk, owner=request.user)
+    try:
+        action(group, lambda c: _can_edit(request.user, c))
+    except ReviewError as exc:
+        messages.error(request, str(exc))
+        return _review_redirect(group.state)
+    return None
+
+
+@login_required
+@require_POST
+def review_resolve(request, pk):
+    from django.contrib import messages
+    from . import review
+    raw = request.POST.get('winner', '')
+    winner_pk = ObjectId(raw) if ObjectId.is_valid(raw) else None
+    failed = _review_action(
+        request, pk,
+        lambda g, can_edit: review.resolve_with_winner(g, winner_pk, request.user, can_edit),
+    )
+    if failed:
+        return failed
+    messages.success(request, 'Duplicate resolved. The other versions were soft-deleted.')
+    return _review_redirect()
+
+
+@login_required
+@require_POST
+def review_none_right(request, pk):
+    from django.contrib import messages
+    from . import review
+    failed = _review_action(request, pk, lambda g, can_edit: review.mark_none_right(g, request.user, can_edit))
+    if failed:
+        return failed
+    messages.success(request, 'Group kept as is and flagged: none of the versions was marked as right.')
+    return _review_redirect()
+
+
+@login_required
+@require_POST
+def review_reopen(request, pk):
+    from django.contrib import messages
+    from . import review
+    failed = _review_action(request, pk, lambda g, can_edit: review.reopen(g, request.user, can_edit))
+    if failed:
+        return failed
+    messages.success(request, 'Group reopened for review.')
+    return _review_redirect()
+
+
+@login_required
+@require_POST
+def credential_move(request):
+    """Move the selected credentials into one container (or out of every container)."""
+    from django.contrib import messages
+    from django.utils.http import url_has_allowed_host_and_scheme
+    from .moves import move_credential, writable_containers
+
+    target = request.POST.get('next', '')
+    back = target if target and url_has_allowed_host_and_scheme(target, {request.get_host()}) else reverse('vault-list')
+
+    raw_destination = request.POST.get('container', '')
+    destination = None
+    if raw_destination and raw_destination != 'none':
+        if not ObjectId.is_valid(raw_destination):
+            messages.error(request, 'Choose where to move the credentials.')
+            return redirect(back)
+        destination = writable_containers(request.user).filter(pk=raw_destination).first()
+        if destination is None:
+            messages.error(request, 'You cannot move credentials into that container.')
+            return redirect(back)
+    elif raw_destination != 'none':
+        messages.error(request, 'Choose where to move the credentials.')
+        return redirect(back)
+
+    ids = [i for i in request.POST.getlist('ids') if ObjectId.is_valid(i)]
+    credentials = list(_visible_credentials(request.user).filter(pk__in=ids).select_related('container'))
+    if not credentials:
+        messages.error(request, 'Select at least one credential to move.')
+        return redirect(back)
+
+    destination_id = destination.pk if destination else None
+    if all(c.container_id == destination_id for c in credentials):
+        messages.error(request, 'The credentials are already in that container.')
+        return redirect(back)
+
+    moved, skipped = 0, []
+    for credential in credentials:
+        if credential.container_id == destination_id:
+            skipped.append(f'{credential.name} (already there)')
+        elif not _can_edit(request.user, credential):
+            skipped.append(f'{credential.name} (no edit permission)')
+        else:
+            move_credential(credential, request.user, destination)
+            moved += 1
+    messages.success(request, f"Moved {moved} credential{'s' if moved != 1 else ''}.")
+    if skipped:
+        messages.warning(request, 'Skipped: ' + ', '.join(skipped))
+    return redirect(back)
+
+
+@login_required
+@require_POST
+def credentials_rescore(request):
+    """Score again, with the current policy, the credentials this user may edit (decrypted in memory only)."""
+    from django.contrib import messages
+    from .policy import rescore_credentials
+    candidates = [c for c in _visible_credentials(request.user).filter(
+        credential_type__in=list(Credential.SCORED_TYPES),
+    ).select_related('container', 'team', 'owner') if _can_edit(request.user, c)]
+    result = rescore_credentials(request.user, candidates)
+    messages.success(
+        request,
+        f"Rescored {result['scored']} credential{'s' if result['scored'] != 1 else ''}: "
+        f"{result['newly_below']} newly below the policy, {result['now_compliant']} now meet it, "
+        f"{result['unchanged']} unchanged.",
+    )
+    if result['skipped']:
+        messages.warning(request, 'Skipped (could not be decrypted): ' + ', '.join(result['skipped']))
     return redirect('vault-list')

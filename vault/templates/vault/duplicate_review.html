@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Duplicate review – Vault – Itiano{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <h1 class="h5 mb-0 me-auto">Duplicate review</h1>
+    <a href="{% url 'vault-import' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-upload"></i> Import</a>
+    <a href="{% url 'vault-list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Vault</a>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    {% for key, label, count in state_filters %}
+    <a href="?state={{ key }}" class="btn btn-sm {% if key == state %}btn-primary{% else %}btn-outline-primary{% endif %}">
+        {{ label }} <span class="badge bg-light text-dark">{{ count }}</span>
+    </a>
+    {% endfor %}
+</div>
+
+{% if not groups %}
+<p class="text-muted">No groups in this state.</p>
+{% endif %}
+
+{% for g in groups %}
+<div class="card mb-3">
+    <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+        <span><strong>{{ g.name }}</strong> <span class="text-muted small">{{ g.cards|length }} version{{ g.cards|length|pluralize }}</span></span>
+        {% if g.group.state == 'pending' %}
+        <span class="badge bg-secondary"><i class="bi bi-hourglass-split"></i> Pending</span>
+        {% elif g.group.state == 'none_right' %}
+        <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-diamond"></i> None is right</span>
+        {% else %}
+        <span class="badge bg-success"><i class="bi bi-check-lg"></i> Resolved</span>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <form method="post" action="{% url 'vault-review-resolve' g.group.pk %}">
+            {% csrf_token %}
+            <div class="row g-2">
+                {% for card in g.cards %}
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label class="card h-100 {% if g.group.state == 'pending' %}border-primary-subtle{% endif %}" style="cursor:pointer">
+                        <div class="card-body py-2">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div class="text-break fw-semibold">{% include 'vault/_type_icon.html' with type=card.credential.credential_type %} {{ card.credential.name }}</div>
+                                {% if g.group.state == 'pending' %}
+                                <input type="radio" class="form-check-input mt-1" name="winner" value="{{ card.credential.pk }}" required>
+                                {% endif %}
+                            </div>
+                            <div class="small mt-1"><span class="text-muted">User</span> {{ card.credential.username|default:"—" }}</div>
+                            <div class="small text-break"><span class="text-muted">URL</span> {{ card.credential.url|default:"—" }}</div>
+                            <div class="small">
+                                <span class="text-muted">Password</span>
+                                {% if card.password_marker == 'same' %}<span class="text-success"><i class="bi bi-check2"></i> same as first</span>
+                                {% elif card.password_marker == 'different' %}<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> different from first</span>
+                                {% else %}<span class="text-muted">reference</span>{% endif %}
+                            </div>
+                            <hr class="my-2">
+                            {% for o in card.origins %}
+                            <div class="small d-flex flex-wrap justify-content-between gap-1">
+                                <span><strong>{{ o.source.label }}</strong> <span class="text-muted">{{ o.source.file_name }}</span></span>
+                                <span class="text-muted">{{ o.modified_at_src|date:"Y-m-d"|default:"—" }}</span>
+                            </div>
+                            {% empty %}
+                            <div class="small text-muted">No origin recorded</div>
+                            {% endfor %}
+                        </div>
+                    </label>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                {% if g.group.state == 'pending' %}
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Keep selected, soft-delete the others</button>
+                <button type="submit" class="btn btn-outline-warning" formaction="{% url 'vault-review-none' g.group.pk %}" formnovalidate>
+                    <i class="bi bi-x-lg"></i> None is right (keep all, flag)
+                </button>
+                {% elif g.group.state == 'none_right' %}
+                <button type="submit" class="btn btn-outline-primary" formaction="{% url 'vault-review-reopen' g.group.pk %}" formnovalidate>
+                    <i class="bi bi-arrow-repeat"></i> Reopen
+                </button>
+                {% endif %}
+            </div>
+            {% if g.group.state == 'pending' %}
+            <div class="small text-muted mt-2">Passwords are compared but never shown. The versions you do not keep are soft-deleted and logged; their import sources move to the version you keep.</div>
+            {% endif %}
+        </form>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}

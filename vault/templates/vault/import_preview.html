@@ -7,39 +7,41 @@
 </div>
 
 <div class="alert alert-info">
-    <strong>{{ new_count }}</strong> credential{{ new_count|pluralize }} will be imported.
-    {% if skip_count %}
-    <strong>{{ skip_count }}</strong> skipped (already exist with the same name).
-    {% endif %}
+    Source <strong>{{ label }}</strong> <span class="text-muted">({{ file_name }})</span>:
+    <strong>{{ new_count }}</strong> new,
+    <strong>{{ identical_count }}</strong> identical,
+    <strong>{{ differing_count }}</strong> differing (sent to duplicate review).
+    Nothing is skipped.
 </div>
 
-<div class="table-responsive mb-3">
+{% if already_imported %}
+<div class="alert alert-warning">
+    This exact file was already imported. Confirming will not add anything.
+</div>
+{% endif %}
+
+<div class="table-responsive d-none d-md-block mb-3">
     <table class="table table-sm align-middle">
         <thead class="table-light">
             <tr>
                 <th>Name</th>
                 <th>Username</th>
                 <th>URL</th>
-                <th>Tags</th>
-                <th></th>
+                <th>Match</th>
+                <th>Result</th>
             </tr>
         </thead>
         <tbody>
             {% for e in entries %}
-            <tr {% if e.duplicate %}class="text-muted"{% endif %}>
+            <tr>
                 <td>{{ e.name }}</td>
                 <td>{{ e.username }}</td>
                 <td class="small">{{ e.url|truncatechars:50 }}</td>
-                <td class="small">
-                    {% if e.source_tag %}<span class="badge bg-secondary me-1">{{ e.source_tag }}</span>{% endif %}
-                    {{ e.tags|join:", " }}
-                </td>
+                <td class="small">{{ e.basis }}</td>
                 <td>
-                    {% if e.duplicate %}
-                    <span class="badge bg-warning text-dark">Skip</span>
-                    {% else %}
-                    <span class="badge bg-success">Import</span>
-                    {% endif %}
+                    {% if e.outcome == 'new' %}<span class="badge bg-success">New</span>
+                    {% elif e.outcome == 'identical' %}<span class="badge bg-secondary">Identical</span>
+                    {% else %}<span class="badge bg-warning text-dark">Differs: review</span>{% endif %}
                 </td>
             </tr>
             {% endfor %}
@@ -47,11 +49,28 @@
     </table>
 </div>
 
+<div class="d-md-none d-grid gap-2 mb-3">
+    {% for e in entries %}
+    <div class="card">
+        <div class="card-body py-2">
+            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start">
+                <strong>{{ e.name }}</strong>
+                {% if e.outcome == 'new' %}<span class="badge bg-success">New</span>
+                {% elif e.outcome == 'identical' %}<span class="badge bg-secondary">Identical</span>
+                {% else %}<span class="badge bg-warning text-dark">Differs: review</span>{% endif %}
+            </div>
+            <div class="small text-muted">{{ e.username }}{% if e.username and e.url %} · {% endif %}{{ e.url|truncatechars:40 }}</div>
+            <div class="small">{{ e.basis }}</div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
 <form method="post" action="{% url 'vault-import-confirm' %}">
     {% csrf_token %}
-    <div class="d-flex gap-2">
-        <button type="submit" class="btn btn-primary" {% if not new_count %}disabled{% endif %}>
-            Confirm Import ({{ new_count }})
+    <div class="d-flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-primary">
+            Confirm Import ({{ entries|length }})
         </button>
         <a href="{% url 'vault-import' %}" class="btn btn-outline-secondary">Cancel</a>
     </div>

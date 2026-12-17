@@ -1,0 +1,8 @@
+{# Score badge + renewal state for a credential `c`. Shows nothing for SSH keys and certificates. #}
+{% if c.is_scored_type %}
+    {% if c.password_score is None %}
+    <span class="badge bg-light text-dark border">Unscored</span>
+    {% else %}
+    <span class="badge text-dark" style="background:{{ c.score_color }}{% if c.password_score == 0 or c.password_score == 1 or c.password_score == 4 %};color:#fff !important{% endif %}">{{ c.score_label }}</span>
+    {% endif %}
+{% endif %}

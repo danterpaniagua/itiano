@@ -1,0 +1,24 @@
+{# Copy buttons for one list row: username, credential (secret), API secret, URL. Empty username/URL get no button. #}
+{% if c.username %}
+<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1" data-copy-text="{{ c.username }}"
+        onclick="copyPlain(this)" title="Copy username" aria-label="Copy username of {{ c.name }}">
+    <i class="bi bi-person"></i>
+</button>
+{% endif %}
+<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1"
+        onclick="copySecret('{{ c.pk }}', this, 'key')" title="{% if c.credential_type == 'api_key' %}Copy key{% else %}Copy credential{% endif %}"
+        aria-label="{% if c.credential_type == 'api_key' %}Copy key{% else %}Copy credential{% endif %} of {{ c.name }}">
+    <i class="bi bi-clipboard"></i>
+</button>
+{% if c.credential_type == 'api_key' and c.encrypted_passphrase %}
+<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1"
+        onclick="copySecret('{{ c.pk }}', this, 'secret')" title="Copy API secret" aria-label="Copy API secret of {{ c.name }}">
+    <i class="bi bi-clipboard-plus"></i>
+</button>
+{% endif %}
+{% if c.url %}
+<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1" data-copy-text="{{ c.url }}"
+        onclick="copyPlain(this)" title="Copy URL" aria-label="Copy URL of {{ c.name }}">
+    <i class="bi bi-link-45deg"></i>
+</button>
+{% endif %}

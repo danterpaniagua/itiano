@@ -1,0 +1,3 @@
+{# Marker for a credential in an unresolved duplicate group. Usage: {% include 'vault/_duplicate_icon.html' with state=c.dup_state %} #}
+{% if state == 'pending' %}<i class="bi bi-hourglass-split text-secondary" title="Duplicate pending review" aria-label="Duplicate pending review"></i>
+{% elif state == 'none_right' %}<i class="bi bi-exclamation-diamond-fill text-warning" title="Duplicate: no correct version chosen" aria-label="Duplicate: no correct version chosen"></i>{% endif %}

@@ -20,8 +20,13 @@
     {% csrf_token %}
     <div class="mb-3">
         <label class="form-label fw-semibold">File</label>
-        <input type="file" name="file" class="form-control" accept=".kdbx,.xml" required>
+        <input type="file" name="file" id="import-file" class="form-control" accept=".kdbx,.xml" required>
         <div class="form-text">Supported: KeePass 2 (.kdbx) or KeePass XML export (.xml).</div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label fw-semibold" for="import-label">Source label <span class="text-danger">*</span></label>
+        <input type="text" name="label" id="import-label" class="form-control" maxlength="200" value="{{ label }}" required>
+        <div class="form-text">Who or what this file comes from. Defaults to the file name and is shown in each credential's Migration tab.</div>
     </div>
     <div class="mb-3">
         <label class="form-label fw-semibold">Master Password <span class="text-muted fw-normal small">(required for .kdbx)</span></label>
@@ -35,4 +40,10 @@
 
 </div>
 </div>
+<script>
+    document.getElementById('import-file').addEventListener('change', function () {
+        var label = document.getElementById('import-label');
+        if (!label.value && this.files.length) { label.value = this.files[0].name; }
+    });
+</script>
 {% endblock %}

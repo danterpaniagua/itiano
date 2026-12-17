@@ -43,6 +43,22 @@ def get_user_fernet(user):
     return Fernet(key)
 
 
+def _fingerprint_key() -> bytes:
+    """HMAC key for secret fingerprints, domain-separated from every other use of SECRET_KEY."""
+    return hashlib.sha256(b'itiano.vault.fingerprint.v1:' + settings.SECRET_KEY.encode()).digest()
+
+
+def secret_fingerprint(plaintext: str) -> str:
+    """Keyed hash that tells whether two secrets are equal without storing or showing either.
+
+    Empty input gives '' so "no password" never reads as a match with another empty one.
+    Rotating SECRET_KEY changes every fingerprint; a later import recomputes them.
+    """
+    if not plaintext:
+        return ''
+    return hmac.new(_fingerprint_key(), plaintext.encode(), hashlib.sha256).hexdigest()
+
+
 def encrypt_for_user(user, plaintext: str) -> str:
     if not plaintext:
         return ''

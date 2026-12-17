@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup - Vault list: copy username / credential / URL</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+  body { background: #f4f5f7; }
+  .mock-note { font-size: .8rem; color: #6c757d; }
+  .copy-btn { padding: .1rem .4rem; }
+  .drag-handle { cursor: grab; color: #6c757d; user-select: none; }
+</style>
+</head>
+<body>
+<div class="container py-3" style="max-width: 1000px;">
+
+  <div class="alert alert-secondary py-2 mock-note">
+    MOCKUP with fake data. Resize the window under 768 px to see the mobile cards. Click a copy button to see the feedback
+    (nothing is really copied). The username and URL buttons are plain copies; the key button copies the secret and starts the clipboard-clear countdown.
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <h1 class="h5 mb-0">Credential Vault</h1>
+    <span class="ms-auto"></span>
+    <a class="btn btn-outline-secondary btn-sm" href="#"><i class="bi bi-upload"></i> Import</a>
+    <a class="btn btn-primary btn-sm" href="#"><i class="bi bi-plus-lg"></i> New</a>
+  </div>
+
+  <!-- Desktop table -->
+  <div class="d-none d-md-block">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle bg-white">
+        <thead class="table-light">
+          <tr>
+            <th style="width:3.5rem"><span class="visually-hidden">Select</span></th>
+            <th>Name</th><th>Username / Info</th><th>Tags</th><th>Expiry</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="rows-desktop"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Mobile cards -->
+  <div class="d-md-none" id="rows-mobile"></div>
+
+  <div class="card mt-4"><div class="card-body py-2 small">
+    <strong>Legend:</strong>
+    <span class="ms-2"><i class="bi bi-person"></i> copy username</span>
+    <span class="ms-2"><i class="bi bi-clipboard"></i> copy credential (secret)</span>
+    <span class="ms-2"><i class="bi bi-link-45deg"></i> copy URL</span>
+    <span class="ms-2 text-muted">Buttons for an empty username or URL are not shown. API keys keep a second key button for the API secret.</span>
+  </div></div>
+</div>
+
+<script>
+const CREDS = [
+  {id: 1, name: 'prod-db-01',   type: 'password',    icon: 'bi-key-fill text-primary',              user: 'admin',       url: 'https://db01.corp:5432', tags: ['infra'], expiry: ''},
+  {id: 2, name: 'bastion-ssh',  type: 'ssh_key',     icon: 'bi-terminal-fill',                      user: 'ops',         url: '',                        tags: ['infra'], expiry: ''},
+  {id: 3, name: 'wildcard-cert',type: 'certificate', icon: 'bi-shield-lock-fill text-success',      user: '',            url: 'https://pki.corp',        tags: [],        expiry: '2027-01-05'},
+  {id: 4, name: 'stripe-api',   type: 'api_key',     icon: 'bi-braces',                             user: '',            url: 'https://dashboard.stripe.com', tags: ['billing'], expiry: '', apiSecret: true},
+  {id: 5, name: 'backup-key',   type: 'secret',      icon: 'bi-lock-fill text-secondary',           user: '',            url: '',                        tags: [],        expiry: ''},
+];
+
+function btn(kind, c, extraClass) {
+  const map = {
+    user:   {icon: 'bi-person',        title: 'Copy username'},
+    key:    {icon: 'bi-clipboard',     title: c.type === 'api_key' ? 'Copy key' : 'Copy credential'},
+    secret: {icon: 'bi-clipboard-plus',title: 'Copy API secret'},
+    url:    {icon: 'bi-link-45deg',    title: 'Copy URL'},
+  }[kind];
+  return `<button type="button" class="btn btn-sm btn-outline-secondary copy-btn ${extraClass || ''}" data-kind="${kind}" title="${map.title}" aria-label="${map.title} for ${c.name}"><i class="bi ${map.icon}"></i></button>`;
+}
+function buttons(c) {
+  return (c.user ? btn('user', c) : '') + btn('key', c) + (c.apiSecret ? btn('secret', c) : '') + (c.url ? btn('url', c) : '');
+}
+function rowActions(c) {
+  return `<div class="d-flex flex-wrap gap-1">${buttons(c)}
+    <a href="#" class="btn btn-sm btn-outline-secondary copy-btn" title="Edit"><i class="bi bi-pencil"></i></a>
+    <button class="btn btn-sm btn-outline-danger copy-btn" title="Delete"><i class="bi bi-trash"></i></button></div>`;
+}
+const tags = c => c.tags.map(t => `<span class="badge bg-light text-dark border me-1">${t}</span>`).join('');
+
+document.getElementById('rows-desktop').innerHTML = CREDS.map(c => `
+  <tr>
+    <td class="text-nowrap"><input type="checkbox" class="form-check-input" aria-label="Select ${c.name}">
+      <span class="drag-handle ms-1" title="Drag to move"><i class="bi bi-grip-vertical"></i></span></td>
+    <td class="fw-semibold"><i class="bi ${c.icon}"></i> ${c.name}</td>
+    <td class="text-muted small">${[c.user, c.url].filter(Boolean).join(' · ') || '—'}</td>
+    <td>${tags(c)}</td>
+    <td>${c.expiry ? `<span class="badge bg-warning text-dark">${c.expiry}</span>` : '—'}</td>
+    <td>${rowActions(c)}</td>
+  </tr>`).join('');
+
+document.getElementById('rows-mobile').innerHTML = CREDS.map(c => `
+  <div class="card mb-2"><div class="card-body py-2 px-3">
+    <div class="d-flex align-items-start gap-2">
+      <input type="checkbox" class="form-check-input mt-2" aria-label="Select ${c.name}">
+      <div class="flex-grow-1 overflow-hidden">
+        <div class="fw-semibold text-truncate"><i class="bi ${c.icon}"></i> ${c.name}</div>
+        <div class="d-flex flex-wrap gap-1 mt-1">${tags(c)}${c.expiry ? `<span class="badge bg-warning text-dark">Expires ${c.expiry}</span>` : ''}</div>
+        <small class="text-muted">${[c.user, c.url].filter(Boolean).join(' · ')}</small>
+        <div class="mt-2">${rowActions(c)}</div>
+      </div>
+    </div>
+  </div></div>`).join('');
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-kind]');
+  if (!b) return;
+  const i = b.querySelector('i'), old = i.className;
+  i.className = 'bi bi-check-lg text-success';
+  setTimeout(() => { i.className = old; }, 1500);
+});
+</script>
+</body>
+</html>

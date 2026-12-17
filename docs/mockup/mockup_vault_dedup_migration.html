@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup - Vault: type icons, bulk move, import source, dedup, Migration tab</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+  body { background: #f4f5f7; }
+  .mock-note { font-size: .8rem; color: #6c757d; }
+  .origin-row.selected, .cand.selected { background: #eaf7ee; }
+  .origin-row.rejected, .cand.rejected { background: #fdf0f0; }
+  .verdict { font-size: 1.25rem; width: 2rem; text-align: center; }
+  .meta-k { color: #6c757d; font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; }
+  .fp-same { color: #198754; }
+  .fp-diff { color: #dc3545; }
+  .t-password { color: #0d6efd; } .t-ssh { color: #6f42c1; } .t-cert { color: #198754; }
+  .t-api { color: #fd7e14; } .t-secret { color: #6c757d; }
+  .cred-card { cursor: pointer; }
+  .cred-card.dragging { opacity: .4; }
+  .cred-card.chosen { outline: 2px solid #0d6efd; background: #eef4ff; }
+  .tree-item { padding: .35rem .6rem; border-radius: .4rem; }
+  .tree-item.drop-ok { outline: 2px dashed #198754; background: #eaf7ee; }
+  .tree-item.disabled { color: #adb5bd; cursor: not-allowed; }
+  .tree-item.drop-bad { outline: 2px dashed #dc3545; background: #fdf0f0; }
+  .drag-ghost { position: absolute; top: -200px; left: -200px; width: 220px; height: 70px; }
+  .drag-ghost .g-top, .drag-ghost .g-stack { position: absolute; width: 200px; height: 40px; border-radius: .4rem; border: 1px solid #0d6efd; background: #fff; }
+  .drag-ghost .g-top { top: 0; left: 0; padding: .55rem .7rem; font-size: .9rem; z-index: 3; background: #eef4ff; }
+  .drag-ghost .g2 { top: 6px; left: 6px; z-index: 2; }
+  .drag-ghost .g3 { top: 12px; left: 12px; z-index: 1; }
+  .drag-ghost .g-badge { position: absolute; right: -10px; top: -10px; background: #dc3545; color: #fff; border-radius: 50%; width: 24px; height: 24px; line-height: 24px; text-align: center; font-weight: 700; font-size: .8rem; }
+  .drag-ghost .g-label { position: absolute; top: 52px; left: 0; z-index: 4; background: #0d6efd; color: #fff; border-radius: 1rem; padding: 0 .6rem; font-size: .75rem; }
+  .screen { display: none; } .screen.active { display: block; }
+</style>
+</head>
+<body>
+<div class="container py-3" style="max-width: 980px;">
+
+  <div class="alert alert-secondary py-2 mock-note">
+    MOCKUP with fake data. Switch screens below. Covers: credential type icons, multi-select + drag and drop move,
+    import with source label, duplicate review, and the Migration tab.
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 mb-3" id="screen-switch">
+    <button class="btn btn-sm btn-primary" data-screen="list">1. List + move</button>
+    <button class="btn btn-sm btn-outline-primary" data-screen="import">2. Import</button>
+    <button class="btn btn-sm btn-outline-primary" data-screen="dedup">3. Duplicate review</button>
+    <button class="btn btn-sm btn-outline-primary" data-screen="detail">4. Detail: Migration tab</button>
+  </div>
+
+  <!-- ============ SCREEN 1: LIST + MOVE ============ -->
+  <section class="screen active" id="screen-list">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+      <h5 class="mb-0">Vault</h5>
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-secondary" href="#"><i class="bi bi-upload"></i> Import</a>
+        <a class="btn btn-sm btn-outline-warning" href="#" onclick="show('dedup');return false"><i class="bi bi-exclamation-diamond"></i> 2 duplicate groups</a>
+        <a class="btn btn-sm btn-primary" href="#"><i class="bi bi-plus-lg"></i> New</a>
+      </div>
+    </div>
+
+    <div class="row g-2 mb-2">
+      <div class="col-12 col-md-6"><input class="form-control form-control-sm" placeholder="Search name, username, url"></div>
+      <div class="col-6 col-md-3"><select class="form-select form-select-sm"><option>All types</option><option>Password</option><option>SSH Key</option></select></div>
+      <div class="col-6 col-md-3"><select class="form-select form-select-sm"><option>Infra / Databases</option></select></div>
+    </div>
+
+    <!-- bulk bar -->
+    <div class="alert alert-primary py-2 d-none d-flex flex-wrap gap-2 align-items-center" id="bulk-bar">
+      <strong id="sel-count">0</strong> selected
+      <button class="btn btn-sm btn-primary ms-auto" data-bs-toggle="modal" data-bs-target="#moveModal"><i class="bi bi-folder-symlink"></i> Move to...</button>
+      <button class="btn btn-sm btn-outline-secondary" onclick="clearSel()">Clear</button>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-12 col-md-4 d-none d-md-block">
+        <div class="card"><div class="card-body p-2" id="tree-side">
+          <div class="meta-k px-2 mb-1">Containers (drop here)</div>
+          <div class="tree-item" data-folder="Infra"><i class="bi bi-folder2-open"></i> Infra</div>
+          <div class="tree-item ms-3 current" data-folder="Infra/Databases"><i class="bi bi-folder2-open"></i> Databases <span class="badge text-bg-light">current</span></div>
+          <div class="tree-item ms-3" data-folder="Infra/Network"><i class="bi bi-folder"></i> Network</div>
+          <div class="tree-item" data-folder="Apps"><i class="bi bi-folder"></i> Apps</div>
+          <div class="tree-item ms-3" data-folder="Apps/Web"><i class="bi bi-folder"></i> Web</div>
+        </div></div>
+        <p class="mock-note mt-2">Desktop: drag selected cards onto a container. Dropping on the current container is rejected.</p>
+      </div>
+
+      <div class="col-12 col-md-8">
+        <div class="d-grid gap-2" id="cred-list"></div>
+        <p class="mock-note mt-2 mb-0">Mobile: tap the checkbox to select, then "Move to...". No drag on touch.</p>
+      </div>
+    </div>
+
+    <!-- Move modal -->
+    <div class="modal fade" id="moveModal" tabindex="-1">
+      <div class="modal-dialog modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><h6 class="modal-title">Move <span id="mv-count">0</span> credentials</h6>
+          <button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <div class="mock-note mb-2">Origin container and import metadata are kept. Only the current location changes.</div>
+          <div class="list-group">
+            <label class="list-group-item tree-item disabled"><input class="form-check-input me-2" type="radio" disabled> Infra / Databases <span class="badge text-bg-light">current - not allowed</span></label>
+            <label class="list-group-item"><input class="form-check-input me-2" type="radio" name="dest" checked> Infra</label>
+            <label class="list-group-item"><input class="form-check-input me-2" type="radio" name="dest"> Infra / Network</label>
+            <label class="list-group-item"><input class="form-check-input me-2" type="radio" name="dest"> Apps</label>
+            <label class="list-group-item"><input class="form-check-input me-2" type="radio" name="dest"> Apps / Web</label>
+          </div>
+          <div class="alert alert-warning py-2 mt-3 mb-0 small"><i class="bi bi-shield-exclamation"></i>
+            Moving to a container with a different audience re-encrypts the secrets. Credentials you cannot edit are skipped and listed afterwards.</div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button class="btn btn-primary" data-bs-dismiss="modal">Move</button></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============ SCREEN 2: IMPORT ============ -->
+  <section class="screen" id="screen-import">
+    <h5>Import KeePass</h5>
+    <div class="card mb-3"><div class="card-body">
+      <div class="row g-3">
+        <div class="col-12 col-md-6"><label class="form-label">File (.kdbx / .xml)</label><input type="file" class="form-control"></div>
+        <div class="col-12 col-md-6"><label class="form-label">KeePass password</label><input type="password" class="form-control" value="xxxxxxxx"></div>
+        <div class="col-12 col-md-6">
+          <label class="form-label">Source label <span class="text-danger">*</span></label>
+          <input class="form-control" value="Marta" >
+          <div class="form-text">Who or what this file comes from. Defaults to the file name. Shown in the Migration tab.</div>
+        </div>
+      </div>
+    </div></div>
+
+    <h6>Preview</h6>
+    <div class="table-responsive d-none d-md-block"><table class="table table-sm align-middle bg-white">
+      <thead><tr><th>Entry</th><th>Match</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td><i class="bi bi-key-fill t-password"></i> prod-db-01</td><td><span class="badge text-bg-success">same UUID</span></td><td><span class="text-danger"><i class="bi bi-exclamation-triangle"></i> password differs</span> - goes to review</td></tr>
+        <tr><td><i class="bi bi-terminal-fill t-ssh"></i> bastion-ssh</td><td><span class="badge text-bg-warning">name + user + url</span></td><td>possible duplicate - goes to review</td></tr>
+        <tr><td><i class="bi bi-shield-lock-fill t-cert"></i> wildcard-cert</td><td><span class="badge text-bg-success">same UUID</span></td><td><span class="fp-same"><i class="bi bi-check2"></i> identical</span> - origin row added only</td></tr>
+        <tr><td><i class="bi bi-braces t-api"></i> stripe-api</td><td><span class="badge text-bg-secondary">no match</span></td><td>new credential</td></tr>
+      </tbody></table></div>
+    <div class="d-md-none d-grid gap-2 mb-3">
+      <div class="card"><div class="card-body py-2"><i class="bi bi-key-fill t-password"></i> <strong>prod-db-01</strong><div class="small"><span class="badge text-bg-success">same UUID</span> <span class="text-danger">password differs</span></div></div></div>
+      <div class="card"><div class="card-body py-2"><i class="bi bi-terminal-fill t-ssh"></i> <strong>bastion-ssh</strong><div class="small"><span class="badge text-bg-warning">name + user + url</span> review</div></div></div>
+      <div class="card"><div class="card-body py-2"><i class="bi bi-shield-lock-fill t-cert"></i> <strong>wildcard-cert</strong><div class="small fp-same">identical, origin only</div></div></div>
+      <div class="card"><div class="card-body py-2"><i class="bi bi-braces t-api"></i> <strong>stripe-api</strong><div class="small">new</div></div></div>
+    </div>
+    <div class="d-flex flex-wrap gap-2"><button class="btn btn-primary">Confirm import (1 new, 1 identical, 2 to review)</button><button class="btn btn-outline-secondary">Cancel</button></div>
+    <p class="mock-note mt-2">Nothing is skipped silently any more. Every entry's metadata is stored as an origin row.</p>
+  </section>
+
+  <!-- ============ SCREEN 3: DEDUP REVIEW ============ -->
+  <section class="screen" id="screen-dedup">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+      <h5 class="mb-0">Duplicate review</h5>
+      <div class="d-flex flex-wrap gap-2">
+        <select class="form-select form-select-sm"><option>Pending (2)</option><option>Resolved (5)</option><option>None right (1)</option></select>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header d-flex flex-wrap gap-2 justify-content-between">
+        <span><i class="bi bi-key-fill t-password"></i> <strong>prod-db-01</strong> <span class="text-muted">- 3 versions, match: same UUID</span></span>
+        <span class="badge text-bg-secondary">pending</span>
+      </div>
+      <div class="card-body">
+        <div class="row g-2" id="dedup-cands"></div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <button class="btn btn-primary" id="btn-keep" disabled><i class="bi bi-check2"></i> Keep selected, soft-delete the others</button>
+          <button class="btn btn-outline-warning" id="btn-none"><i class="bi bi-x-lg"></i> None is right (keep all, flag)</button>
+          <button class="btn btn-outline-secondary">Skip</button>
+        </div>
+        <div class="mock-note mt-2" id="dedup-msg">Select the correct version. Passwords are compared, never shown.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><i class="bi bi-terminal-fill t-ssh"></i> <strong>bastion-ssh</strong> <span class="text-muted">- 2 versions, match: name + user + url</span> <span class="badge text-bg-secondary">pending</span></div>
+      <div class="card-body text-muted small">Collapsed. Open to review.</div>
+    </div>
+  </section>
+
+  <!-- ============ SCREEN 4: DETAIL + MIGRATION TAB ============ -->
+  <section class="screen" id="screen-detail">
+    <div class="d-flex flex-wrap gap-2 mb-3" id="state-switch">
+      <button class="btn btn-sm btn-outline-primary active" data-state="resolved">Resolved (winner picked)</button>
+      <button class="btn btn-sm btn-outline-primary" data-state="none">None is right (3 X)</button>
+      <button class="btn btn-sm btn-outline-primary" data-state="pending">Pending review</button>
+      <button class="btn btn-sm btn-outline-secondary" data-state="single">Single source</button>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-body d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-key-fill fs-3 t-password"></i>
+          <div>
+            <h5 class="mb-0">prod-db-01 <span id="group-badge"></span></h5>
+            <div class="text-muted small">Password &middot; Infra / Databases</div>
+          </div>
+        </div>
+        <a class="btn btn-sm btn-outline-secondary" href="#"><i class="bi bi-pencil"></i> Edit</a>
+      </div>
+    </div>
+
+    <ul class="nav nav-tabs">
+      <li class="nav-item"><a class="nav-link" href="#"><i class="bi bi-card-text"></i> Details</a></li>
+      <li class="nav-item"><a class="nav-link active" href="#"><i class="bi bi-diagram-3"></i> Migration <span class="badge text-bg-secondary" id="tab-count">3</span></a></li>
+      <li class="nav-item"><a class="nav-link" href="#"><i class="bi bi-clock-history"></i> History</a></li>
+    </ul>
+    <div class="card border-top-0 rounded-top-0"><div class="card-body">
+      <div id="summary" class="mb-3"></div>
+      <div class="table-responsive d-none d-md-block">
+        <table class="table align-middle mb-0">
+          <thead><tr><th style="width:3rem"></th><th>Source</th><th>File</th><th>Group path</th><th>Modified</th><th>Password vs. selected</th><th>Imported</th></tr></thead>
+          <tbody id="rows-desktop"></tbody>
+        </table>
+      </div>
+      <div class="d-md-none d-grid gap-2" id="rows-mobile"></div>
+      <hr><div class="d-flex flex-wrap gap-2" id="actions"></div>
+      <p class="mock-note mt-3 mb-0">No secrets or fingerprints shown. Origin rows survive moves and soft deletes. Tab appears only on migrated credentials.</p>
+    </div></div>
+  </section>
+
+  <!-- type legend -->
+  <div class="card mt-4"><div class="card-body py-2 small">
+    <strong>Type icons:</strong>
+    <span class="ms-2"><i class="bi bi-key-fill t-password"></i> Password</span>
+    <span class="ms-2"><i class="bi bi-terminal-fill t-ssh"></i> SSH Key</span>
+    <span class="ms-2"><i class="bi bi-shield-lock-fill t-cert"></i> Certificate</span>
+    <span class="ms-2"><i class="bi bi-braces t-api"></i> API Key</span>
+    <span class="ms-2"><i class="bi bi-lock-fill t-secret"></i> Secret</span>
+    <span class="ms-2"><i class="bi bi-exclamation-diamond-fill text-warning"></i> Duplicate, no right version</span>
+    <span class="ms-2"><i class="bi bi-hourglass-split text-secondary"></i> Duplicate pending</span>
+  </div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+/* ---------- screen switching ---------- */
+function show(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + name));
+  document.querySelectorAll('#screen-switch button').forEach(b => {
+    const on = b.dataset.screen === name;
+    b.classList.toggle('btn-primary', on); b.classList.toggle('btn-outline-primary', !on);
+  });
+}
+document.querySelectorAll('#screen-switch button').forEach(b => b.addEventListener('click', () => show(b.dataset.screen)));
+
+/* ---------- screen 1: list, select, drag ---------- */
+const ICON = {
+  password:['bi-key-fill','t-password'], ssh:['bi-terminal-fill','t-ssh'], cert:['bi-shield-lock-fill','t-cert'],
+  api:['bi-braces','t-api'], secret:['bi-lock-fill','t-secret']
+};
+const CREDS = [
+  {id:1, name:'prod-db-01',   t:'password', sub:'admin @ db01.corp',   flag:'pending'},
+  {id:2, name:'bastion-ssh',  t:'ssh',      sub:'ops @ bastion.corp',  flag:'pending'},
+  {id:3, name:'wildcard-cert',t:'cert',     sub:'*.corp.example',      flag:''},
+  {id:4, name:'stripe-api',   t:'api',      sub:'sk_live_...',         flag:''},
+  {id:5, name:'backup-key',   t:'secret',   sub:'nightly backup',      flag:'none'},
+];
+const sel = new Set();
+const c_of = id => CREDS.find(c => c.id === id);
+function flagIcon(f) {
+  return f === 'none' ? '<i class="bi bi-exclamation-diamond-fill text-warning ms-1" title="Duplicate: no correct version"></i>'
+       : f === 'pending' ? '<i class="bi bi-hourglass-split text-secondary ms-1" title="Duplicate pending"></i>' : '';
+}
+function renderList() {
+  document.getElementById('cred-list').innerHTML = CREDS.map(c => `
+    <div class="card cred-card ${sel.has(c.id) ? 'chosen' : ''}" draggable="true" data-id="${c.id}">
+      <div class="card-body py-2 d-flex align-items-center gap-2">
+        <input type="checkbox" class="form-check-input mt-0" ${sel.has(c.id) ? 'checked' : ''} data-id="${c.id}">
+        <i class="bi ${ICON[c.t][0]} ${ICON[c.t][1]} fs-4"></i>
+        <div class="flex-grow-1"><div><strong>${c.name}</strong>${flagIcon(c.flag)}</div><div class="text-muted small">${c.sub}</div></div>
+        <a class="btn btn-sm btn-outline-secondary" href="#"><i class="bi bi-pencil"></i></a>
+      </div>
+    </div>`).join('');
+  document.querySelectorAll('.cred-card').forEach(card => {
+    const id = +card.dataset.id;
+    card.querySelector('input').addEventListener('click', e => { e.stopPropagation(); toggle(id); });
+    card.addEventListener('dragstart', e => {
+      if (!sel.has(id)) sel.add(id);
+      e.dataTransfer.setData('text/plain', [...sel].join(','));
+      e.dataTransfer.effectAllowed = 'move';
+      // dim every selected card, not just the grabbed one
+      document.querySelectorAll('.cred-card').forEach(c => c.classList.toggle('dragging', sel.has(+c.dataset.id)));
+      // custom drag image: stacked cards with a count badge
+      const n = sel.size, ghost = document.createElement('div');
+      ghost.className = 'drag-ghost';
+      ghost.innerHTML = (n > 1 ? '<div class="g-stack g2"></div>' : '') + (n > 2 ? '<div class="g-stack g3"></div>' : '') +
+        '<div class="g-top"><i class="bi ' + ICON[c_of(id).t][0] + '"></i> ' + c_of(id).name +
+        (n > 1 ? '<span class="g-badge">' + n + '</span>' : '') + '</div>' +
+        '<div class="g-label">' + (n > 1 ? n + ' credentials' : '1 credential') + '</div>';
+      document.body.appendChild(ghost);
+      e.dataTransfer.setDragImage(ghost, 20, 20);
+      setTimeout(() => ghost.remove(), 0);
+      refreshBar();
+    });
+    card.addEventListener('dragend', () => { card.classList.remove('dragging'); renderList(); });
+  });
+  refreshBar();
+}
+function toggle(id) { sel.has(id) ? sel.delete(id) : sel.add(id); renderList(); }
+function clearSel() { sel.clear(); renderList(); }
+function refreshBar() {
+  const bar = document.getElementById('bulk-bar');
+  bar.classList.toggle('d-none', sel.size === 0);
+  document.getElementById('sel-count').textContent = sel.size;
+  document.getElementById('mv-count').textContent = sel.size;
+}
+document.querySelectorAll('#tree-side .tree-item').forEach(t => {
+  const isCurrent = t.classList.contains('current');
+  t.addEventListener('dragover', e => { e.preventDefault(); t.classList.add(isCurrent ? 'drop-bad' : 'drop-ok'); });
+  t.addEventListener('dragleave', () => t.classList.remove('drop-ok', 'drop-bad'));
+  t.addEventListener('drop', e => {
+    e.preventDefault(); t.classList.remove('drop-ok', 'drop-bad');
+    if (isCurrent) { alert('Mock: destination equals current container - rejected.'); return; }
+    alert('Mock: would move ' + sel.size + ' credential(s) to ' + t.dataset.folder);
+    clearSel();
+  });
+});
+renderList();
+
+/* ---------- screen 3: dedup review ---------- */
+const CANDS = [
+  {src:'Dante', file:'Passwords.kdbx',     mod:'2026-08-01', pw:'a', url:'db01.corp', user:'admin'},
+  {src:'Ana',   file:'Passwords.kdbx',     mod:'2026-09-02', pw:'a', url:'db01.corp', user:'admin'},
+  {src:'Luis',  file:'Passwords (1).kdbx', mod:'2026-11-10', pw:'b', url:'db01.corp:5432', user:'admin'},
+];
+let pick = null;
+function renderCands() {
+  document.getElementById('dedup-cands').innerHTML = CANDS.map((c, i) => `
+    <div class="col-12 col-md-4"><div class="card cand h-100 ${pick === i ? 'selected' : ''}" data-i="${i}" style="cursor:pointer">
+      <div class="card-body py-2">
+        <div class="d-flex justify-content-between"><strong>${c.src}</strong>
+          <input type="radio" class="form-check-input" name="cand" ${pick === i ? 'checked' : ''}></div>
+        <div class="text-muted small">${c.file}</div>
+        <div class="small mt-2"><span class="meta-k">User</span> ${c.user}</div>
+        <div class="small"><span class="meta-k">URL</span> ${c.url}</div>
+        <div class="small"><span class="meta-k">Modified</span> ${c.mod}</div>
+        <div class="small"><span class="meta-k">Password</span> ${c.pw === CANDS[0].pw ? '<span class="fp-same">same as Dante</span>' : '<span class="fp-diff">different</span>'}</div>
+      </div></div></div>`).join('');
+  document.querySelectorAll('.cand').forEach(el => el.addEventListener('click', () => { pick = +el.dataset.i; renderCands(); }));
+  document.getElementById('btn-keep').disabled = pick === null;
+  if (pick !== null) document.getElementById('dedup-msg').textContent =
+    'Keep ' + CANDS[pick].src + '. The other ' + (CANDS.length - 1) + ' are soft-deleted, logged in History, and their origin rows move to the winner.';
+}
+document.getElementById('btn-none').addEventListener('click', () => {
+  pick = null; renderCands();
+  document.getElementById('dedup-msg').textContent = 'All 3 kept, marked with the warning icon, each origin shown with an X.';
+});
+renderCands();
+
+/* ---------- screen 4: Migration tab ---------- */
+const ROWS = [
+  {src:'Dante', file:'Passwords.kdbx',     path:'Infra/DB', mod:'2026-08-01', imp:'2026-12-02', pw:'a'},
+  {src:'Ana',   file:'Passwords.kdbx',     path:'Infra/DB', mod:'2026-09-02', imp:'2026-12-02', pw:'a'},
+  {src:'Luis',  file:'Passwords (1).kdbx', path:'DB',       mod:'2026-11-10', imp:'2026-12-03', pw:'b'},
+];
+let state = 'resolved'; const winner = 2;
+const verdict = i => state === 'single' ? '' : state === 'pending' ? '<span class="text-muted">&middot;</span>'
+  : state === 'none' ? '<i class="bi bi-x-lg text-danger"></i>'
+  : i === winner ? '<i class="bi bi-check-lg text-success"></i>' : '<i class="bi bi-x-lg text-danger"></i>';
+const cls = i => state === 'resolved' ? (i === winner ? 'selected' : 'rejected') : state === 'none' ? 'rejected' : '';
+function pwcmp(r) {
+  if (state === 'single') return '<span class="text-muted">&mdash;</span>';
+  const ref = state === 'resolved' ? ROWS[winner].pw : ROWS[0].pw;
+  return r.pw === ref ? '<span class="fp-same"><i class="bi bi-check2"></i> same</span>'
+                      : '<span class="fp-diff"><i class="bi bi-exclamation-triangle"></i> different</span>';
+}
+function renderTab() {
+  const rows = state === 'single' ? [ROWS[0]] : ROWS;
+  document.getElementById('tab-count').textContent = rows.length;
+  document.getElementById('rows-desktop').innerHTML = rows.map((r, i) => `
+    <tr class="origin-row ${cls(i)}"><td class="verdict">${verdict(i)}</td><td><strong>${r.src}</strong></td>
+    <td class="text-muted">${r.file}</td><td>${r.path}</td><td>${r.mod}</td><td>${pwcmp(r)}</td><td class="text-muted">${r.imp}</td></tr>`).join('');
+  document.getElementById('rows-mobile').innerHTML = rows.map((r, i) => `
+    <div class="card origin-row ${cls(i)}"><div class="card-body py-2">
+      <div class="d-flex justify-content-between"><strong>${r.src}</strong><span class="verdict">${verdict(i)}</span></div>
+      <div class="text-muted small">${r.file}</div>
+      <div class="row g-2 mt-1 small">
+        <div class="col-6"><div class="meta-k">Group path</div>${r.path}</div><div class="col-6"><div class="meta-k">Modified</div>${r.mod}</div>
+        <div class="col-6"><div class="meta-k">Password</div>${pwcmp(r)}</div><div class="col-6"><div class="meta-k">Imported</div>${r.imp}</div>
+      </div></div></div>`).join('');
+  const badge = document.getElementById('group-badge'), summary = document.getElementById('summary'), actions = document.getElementById('actions');
+  badge.innerHTML = ''; actions.innerHTML = '';
+  if (state === 'none') {
+    badge.innerHTML = '<i class="bi bi-exclamation-diamond-fill text-warning"></i>';
+    summary.innerHTML = '<div class="alert alert-warning mb-0"><i class="bi bi-exclamation-diamond"></i> None of the 3 sources was marked as right. All versions are kept and flagged.</div>';
+    actions.innerHTML = '<a class="btn btn-sm btn-outline-primary" href="#"><i class="bi bi-arrow-repeat"></i> Review again</a>';
+  } else if (state === 'pending') {
+    badge.innerHTML = '<i class="bi bi-hourglass-split text-secondary"></i>';
+    summary.innerHTML = '<div class="alert alert-info mb-0"><i class="bi bi-info-circle"></i> Appears in 3 sources with differing data. Not reviewed yet.</div>';
+    actions.innerHTML = '<a class="btn btn-sm btn-primary" href="#"><i class="bi bi-check2-square"></i> Review duplicates</a>';
+  } else if (state === 'resolved') {
+    summary.innerHTML = '<div class="alert alert-success mb-0"><i class="bi bi-check-circle"></i> Version from <strong>Luis</strong> selected. 2 others rejected and soft-deleted.</div>';
+    actions.innerHTML = '<a class="btn btn-sm btn-outline-secondary" href="#"><i class="bi bi-arrow-repeat"></i> Change selection</a>';
+  } else summary.innerHTML = '<div class="text-muted">Imported from 1 source. No duplicates found.</div>';
+}
+document.querySelectorAll('#state-switch button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#state-switch button').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); state = b.dataset.state; renderTab();
+}));
+renderTab();
+</script>
+</body>
+</html>

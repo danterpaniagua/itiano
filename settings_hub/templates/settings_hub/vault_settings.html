@@ -35,6 +35,15 @@
             <div class="small text-muted mt-2">Applies to every user, in the vault list and on the credential page. 0 turns it off. Default 30.</div>
         </div>
 
+        {# ── Password policy ── #}
+        <div class="section-card">
+            <div class="section-title"><i class="bi bi-shield-check me-1"></i>Password policy</div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="small text-muted me-auto">Rules used to score vault passwords and the renewal period for passwords below them (warn-only).</span>
+                <a href="{% url 'settings-vault-password-policy' %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-sliders"></i> Configure</a>
+            </div>
+        </div>
+
         {# ── Teams ── #}
         <div class="section-card">
             <div class="section-title"><i class="bi bi-people me-1"></i>Teams</div>

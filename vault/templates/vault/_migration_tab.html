@@ -1,0 +1,73 @@
+{# Migration tab: where this credential came from. Shows no secret and no fingerprint, only same/different. #}
+{% if migration.group_state == 'none_right' %}
+<div class="alert alert-warning"><i class="bi bi-exclamation-diamond"></i> None of these versions was marked as right. All of them are kept and flagged.</div>
+{% elif migration.group_state == 'pending' %}
+<div class="alert alert-info">
+    <i class="bi bi-info-circle"></i> These versions differ and have not been reviewed yet.
+    <a href="{% url 'vault-review' %}" class="alert-link">Review duplicates</a>
+</div>
+{% elif migration.has_selected %}
+<div class="alert alert-success"><i class="bi bi-check-circle"></i> Reviewed. The version marked <i class="bi bi-check-lg"></i> is the one kept.</div>
+{% endif %}
+
+{# Desktop: table #}
+<div class="table-responsive d-none d-md-block">
+    <table class="table align-middle mb-0">
+        <thead>
+            <tr>
+                <th style="width:3rem"><span class="visually-hidden">Verdict</span></th>
+                <th>Source</th>
+                <th>File</th>
+                <th>Group path</th>
+                <th>Modified</th>
+                <th>Password vs. {% if migration.has_selected %}selected{% else %}{{ migration.compared_to }}{% endif %}</th>
+                <th>Imported</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in migration.rows %}
+            <tr class="{% if row.origin.verdict == 'selected' %}table-success{% elif row.origin.verdict == 'rejected' %}table-danger{% endif %}">
+                <td class="fs-5 text-center">
+                    {% if row.origin.verdict == 'selected' %}<i class="bi bi-check-lg text-success" title="Selected" aria-label="Selected"></i>
+                    {% elif row.origin.verdict == 'rejected' %}<i class="bi bi-x-lg text-danger" title="Rejected" aria-label="Rejected"></i>{% endif %}
+                </td>
+                <td><strong>{{ row.origin.source.label }}</strong></td>
+                <td class="text-muted">{{ row.origin.source.file_name }}</td>
+                <td>{{ row.origin.group_path|default:"—" }}</td>
+                <td>{{ row.origin.modified_at_src|date:"Y-m-d"|default:"—" }}</td>
+                <td>
+                    {% if row.password_marker == 'same' %}<span class="text-success"><i class="bi bi-check2"></i> same</span>
+                    {% else %}<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> different</span>{% endif %}
+                </td>
+                <td class="text-muted">{{ row.origin.imported_at|date:"Y-m-d" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{# Mobile: cards #}
+<div class="d-md-none d-grid gap-2">
+    {% for row in migration.rows %}
+    <div class="card {% if row.origin.verdict == 'selected' %}border-success{% elif row.origin.verdict == 'rejected' %}border-danger{% endif %}">
+        <div class="card-body py-2">
+            <div class="d-flex justify-content-between align-items-center">
+                <strong>{{ row.origin.source.label }}</strong>
+                <span class="fs-5">
+                    {% if row.origin.verdict == 'selected' %}<i class="bi bi-check-lg text-success" title="Selected" aria-label="Selected"></i>
+                    {% elif row.origin.verdict == 'rejected' %}<i class="bi bi-x-lg text-danger" title="Rejected" aria-label="Rejected"></i>{% endif %}
+                </span>
+            </div>
+            <div class="text-muted small">{{ row.origin.source.file_name }}</div>
+            <div class="row g-2 mt-1 small">
+                <div class="col-6"><div class="text-muted">Group path</div>{{ row.origin.group_path|default:"—" }}</div>
+                <div class="col-6"><div class="text-muted">Modified</div>{{ row.origin.modified_at_src|date:"Y-m-d"|default:"—" }}</div>
+                <div class="col-6"><div class="text-muted">Password</div>
+                    {% if row.password_marker == 'same' %}<span class="text-success">same</span>{% else %}<span class="text-danger">different</span>{% endif %}
+                </div>
+                <div class="col-6"><div class="text-muted">Imported</div>{{ row.origin.imported_at|date:"Y-m-d" }}</div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>

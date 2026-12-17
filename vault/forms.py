@@ -230,6 +230,9 @@ class CredentialForm(forms.ModelForm):
             instance.owner = self.user
 
         if self.cleaned_data.get('password'):
+            # Scored from the plaintext before it is encrypted; a blank password on edit leaves the score alone.
+            from .policy import apply_to
+            apply_to(instance, self.cleaned_data['password'])
             instance.encrypted_password = encrypt_for_credential(instance, self.user, self.cleaned_data['password'])
         elif 'encrypted_password' in stashed_plaintexts:
             instance.encrypted_password = encrypt_for_credential(instance, self.user, stashed_plaintexts['encrypted_password'])

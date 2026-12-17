@@ -40,6 +40,34 @@ class VaultClipboardTtlView(StaffRequiredMixin, View):
         return redirect('settings-vault')
 
 
+class VaultPasswordPolicyView(StaffRequiredMixin, View):
+    """Password policy for the vault score: warn-only rules plus the renewal period (v6.5.0)."""
+    def _render(self, request, policy=None):
+        from vault.policy import POLICY_FIELDS, get_policy
+        return render(request, 'settings_hub/vault_password_policy.html', {
+            'policy': policy or get_policy(),
+            'limits': {name: (low, high) for name, (_, _, low, high) in POLICY_FIELDS.items()},
+            'active': 'app',
+        })
+
+    def get(self, request):
+        return self._render(request)
+
+    def post(self, request):
+        from vault.policy import parse_policy_form, reset_policy, save_policy
+        if 'reset' in request.POST:
+            reset_policy()
+            messages.success(request, 'Password policy reset to the defaults.')
+            return redirect('settings-vault-password-policy')
+        values, error = parse_policy_form(request.POST)
+        if error:
+            messages.error(request, error)
+            return self._render(request)
+        save_policy(values)
+        messages.success(request, 'Password policy saved. It applies to passwords saved from now on.')
+        return redirect('settings-vault-password-policy')
+
+
 class TeamCreateView(StaffRequiredMixin, View):
     def post(self, request):
         name = request.POST.get('name', '').strip()
