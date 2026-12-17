@@ -59,6 +59,15 @@
     <li><strong>Existing credentials</strong> have no score until their password changes. Press <strong>Rescore my credentials</strong> to score the ones you can edit now: their passwords are decrypted on the server, in memory only, and checked against the current policy. Use it after staff change the policy too. An existing renewal date is kept, and the change history is not touched.</li>
 </ul>
 
+<h6 class="mt-3">Two-Factor Entries</h6>
+<p>A password credential can record how its account is protected by two-factor authentication: up to 10 entries, each with a <strong>name</strong> (for example <em>SMS</em> or <em>Microsoft Authenticator</em>), an optional <strong>description</strong>, and a <strong>value</strong> such as the phone number that receives the code. The credential form is grouped in three sections: <em>1. Login</em> (name, username, password), <em>2. URL</em> (optional) and <em>3. Two-factor authentication</em> (optional).</p>
+<ul>
+    <li><strong>The value is a secret.</strong> It is encrypted like the password, never shown again, and only copied with its <i class="bi bi-clipboard"></i> button on the credential page (the clipboard is cleared after the usual time). Name and description are plain text, visible to anyone who can open the credential.</li>
+    <li><strong>Editing</strong> — leave a value blank to keep the stored one, type a new one to replace it, or press <i class="bi bi-trash"></i> to remove the entry.</li>
+    <li><strong>List</strong> — a <i class="bi bi-shield-lock"></i> <em>2FA n</em> badge shows how many entries a credential has; names and values are never shown in the list, and the search does not look at them.</li>
+    <li>Moving a credential, bulk moves and key rotations keep the values readable. Changes appear in the history only as "2FA changed". KeePass imports do not create entries. There are no authenticator codes: this only records how the account is secured.</li>
+</ul>
+
 <h6 class="mt-3">Expiry Warnings</h6>
 <p>Credentials with an expiry date within 30 days show a warning badge in the list.</p>
 

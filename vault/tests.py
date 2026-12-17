@@ -1279,3 +1279,237 @@ class DeleteConfirmQuotingTests(TestCase):
         self.assertNotIn("confirm('Delete", html)
         self.assertIn('onsubmit="return confirm(this.dataset.confirm)"', html)
         self.assertIn('data-confirm="Delete O&#x27;Brien DB?"', html)
+
+
+class TwoFactorEntriesTests(TestCase):
+    """2FA entries of a password credential (v6.6.0)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('ope_test', password='x')
+        self.other = User.objects.create_user('agent_test', password='x')
+        self.client.force_login(self.user)
+
+    def _data(self, entries=(), **extra):
+        data = {
+            'name': 'cred', 'credential_type': 'password', 'visibility': 'personal', 'password': 'Abcdef1!x',
+            'twofa-TOTAL_FORMS': len(entries), 'twofa-INITIAL_FORMS': 0, 'twofa-MIN_NUM_FORMS': 0, 'twofa-MAX_NUM_FORMS': 10,
+        }
+        for i, (name, description, value) in enumerate(entries):
+            data[f'twofa-{i}-name'] = name
+            data[f'twofa-{i}-description'] = description
+            data[f'twofa-{i}-value'] = value
+        data.update(extra)
+        return data
+
+    def _create(self, entries=(), **extra):
+        return self.client.post(reverse('vault-create'), self._data(entries, **extra))
+
+    def _edit_data(self, credential, **overrides):
+        """POST data that keeps every stored entry (values blank) so tests change only what they mean to."""
+        entries = list(credential.two_factor_entries.all())
+        data = {
+            'name': credential.name, 'credential_type': 'password', 'visibility': 'personal', 'password': '',
+            'twofa-TOTAL_FORMS': len(entries), 'twofa-INITIAL_FORMS': len(entries),
+            'twofa-MIN_NUM_FORMS': 0, 'twofa-MAX_NUM_FORMS': 10,
+        }
+        for i, entry in enumerate(entries):
+            data.update({
+                f'twofa-{i}-id': str(entry.pk), f'twofa-{i}-credential': str(credential.pk),
+                f'twofa-{i}-name': entry.name, f'twofa-{i}-description': entry.description, f'twofa-{i}-value': '',
+            })
+        data.update(overrides)
+        return data
+
+    def _copy(self, credential, entry):
+        return self.client.post(reverse('vault-copy', args=[credential.pk]), {'field': f'2fa:{entry.pk}'})
+
+    def test_two_entries_are_saved_encrypted(self):
+        self._create([('SMS', 'on-call phone', '+57 300 111 2233'), ('Authenticator', 'team phone', 'MS Authenticator')])
+        credential = Credential.objects.get(name='cred')
+        entries = list(credential.two_factor_entries.all())
+        self.assertEqual([e.name for e in entries], ['SMS', 'Authenticator'])
+        for entry in entries:
+            self.assertNotIn('300 111', entry.encrypted_value)
+            self.assertNotIn('MS Authenticator', entry.encrypted_value)
+        self.assertEqual(self._copy(credential, entries[0]).json()['secret'], '+57 300 111 2233')
+        self.assertEqual(self._copy(credential, entries[1]).json()['secret'], 'MS Authenticator')
+
+    def test_missing_name_or_value_rejects_the_whole_form(self):
+        for entries in ([('', 'd', 'v')], [('SMS', 'd', '')]):
+            response = self._create(entries)
+            self.assertEqual(response.status_code, 200)
+            self.assertFalse(Credential.objects.filter(name='cred').exists())
+
+    def test_more_than_ten_entries_are_rejected(self):
+        response = self._create([(f'e{i}', '', f'v{i}') for i in range(11)])
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Credential.objects.filter(name='cred').exists())
+
+    def test_other_credential_types_show_and_store_no_entries(self):
+        self.client.post(reverse('vault-create'), self._data([('SMS', '', '123')], credential_type='secret'))
+        credential = Credential.objects.get(name='cred')
+        self.assertEqual(credential.two_factor_entries.count(), 0)
+
+    def test_blank_value_keeps_the_stored_value_and_description_can_change(self):
+        self._create([('SMS', 'old', '+57 300')])
+        credential = Credential.objects.get(name='cred')
+        entry = credential.two_factor_entries.get()
+        data = self._edit_data(credential, **{'twofa-0-description': 'new'})
+        self.client.post(reverse('vault-edit', args=[credential.pk]), data)
+        entry.refresh_from_db()
+        self.assertEqual(entry.description, 'new')
+        self.assertEqual(self._copy(credential, entry).json()['secret'], '+57 300')
+
+    def test_a_typed_value_replaces_the_stored_one(self):
+        self._create([('SMS', '', '+57 300')])
+        credential = Credential.objects.get(name='cred')
+        entry = credential.two_factor_entries.get()
+        self.client.post(reverse('vault-edit', args=[credential.pk]), self._edit_data(credential, **{'twofa-0-value': '+1 555'}))
+        self.assertEqual(self._copy(credential, entry).json()['secret'], '+1 555')
+
+    def test_remove_deletes_only_that_entry(self):
+        self._create([('SMS', '', '+57 300'), ('App', '', 'Authy')])
+        credential = Credential.objects.get(name='cred')
+        sms = credential.two_factor_entries.get(name='SMS')
+        data = self._edit_data(credential)
+        index = [e.name for e in credential.two_factor_entries.all()].index('SMS')
+        data[f'twofa-{index}-DELETE'] = 'on'
+        self.client.post(reverse('vault-edit', args=[credential.pk]), data)
+        self.assertEqual([e.name for e in credential.two_factor_entries.all()], ['App'])
+
+    def test_a_rejected_submission_keeps_the_stored_values(self):
+        self._create([('SMS', '', '+57 300')])
+        credential = Credential.objects.get(name='cred')
+        entry = credential.two_factor_entries.get()
+        before = entry.encrypted_value
+        response = self.client.post(reverse('vault-edit', args=[credential.pk]),
+                                    self._edit_data(credential, name='', **{'twofa-0-description': 'changed'}))
+        self.assertEqual(response.status_code, 200)
+        entry.refresh_from_db()
+        self.assertEqual(entry.encrypted_value, before)
+
+    def test_edit_to_another_container_keeps_values_readable_for_a_member(self):
+        from .crypto import decrypt_for_credential
+        team = Team.objects.create(name='Devs')
+        team.members.add(self.user, self.other)
+        folder = Container.objects.create(name='Shared', created_by=self.user)
+        ContainerAccess.objects.create(container=folder, team=team, access_level=ContainerAccess.ACCESS_READ_WRITE)
+        self._create([('SMS', '', '+57 300'), ('App', '', 'Authy')])
+        credential = Credential.objects.get(name='cred')
+        self.client.post(reverse('vault-edit', args=[credential.pk]), self._edit_data(credential, container=str(folder.pk)))
+        credential.refresh_from_db()
+        self.assertEqual(credential.container_id, folder.pk)
+        values = sorted(decrypt_for_credential(credential, self.other, e.encrypted_value)
+                        for e in credential.two_factor_entries.all())
+        self.assertEqual(values, ['+57 300', 'Authy'])
+
+    def test_bulk_move_keeps_values_readable(self):
+        folder = Container.objects.create(name='Dest', created_by=self.user)
+        self._create([('SMS', '', '+57 300')])
+        credential = Credential.objects.get(name='cred')
+        self.client.post(reverse('vault-move'), {'ids': [str(credential.pk)], 'container': str(folder.pk)})
+        credential.refresh_from_db()
+        self.assertEqual(credential.container_id, folder.pk)
+        self.assertEqual(self._copy(credential, credential.two_factor_entries.get()).json()['secret'], '+57 300')
+
+    def test_container_and_team_key_rotation_keep_values_readable(self):
+        from .crypto import decrypt_for_credential, rotate_container_key, rotate_team_key
+        team = Team.objects.create(name='Devs')
+        team.members.add(self.user, self.other)
+        folder = Container.objects.create(name='Shared', created_by=self.user)
+        ContainerAccess.objects.create(container=folder, team=team, access_level=ContainerAccess.ACCESS_READ_WRITE)
+        self._create([('SMS', '', '+57 300')], container=str(folder.pk))
+        credential = Credential.objects.get(name='cred')
+        rotate_container_key(folder)
+        entry = credential.two_factor_entries.get()
+        self.assertEqual(decrypt_for_credential(credential, self.user, entry.encrypted_value), '+57 300')
+        # a legacy team credential
+        legacy = make_credential(self.user, name='legacy', visibility=Credential.VIS_TEAM, team=team)
+        from .models import CredentialTwoFactor
+        from .crypto import encrypt_for_credential
+        CredentialTwoFactor.objects.create(credential=legacy, name='SMS',
+                                           encrypted_value=encrypt_for_credential(legacy, self.user, '+1 555'))
+        rotate_team_key(team)
+        legacy_entry = legacy.two_factor_entries.get()
+        self.assertEqual(decrypt_for_credential(legacy, self.user, legacy_entry.encrypted_value), '+1 555')
+
+    def test_history_says_2fa_changed_and_never_the_values(self):
+        self._create([('SMS', 'desc', 'SECRET-PHONE-VALUE')])
+        credential = Credential.objects.get(name='cred')
+        self.assertIn('2FA changed', credential.versions.first().changed_fields)
+        before = credential.versions.count()
+        self.client.post(reverse('vault-edit', args=[credential.pk]),
+                         self._edit_data(credential, **{'twofa-0-value': 'ANOTHER-SECRET-VALUE'}))
+        self.assertEqual(credential.versions.count(), before + 1)
+        for version in credential.versions.all():
+            self.assertNotIn('SECRET-PHONE-VALUE', version.changed_fields)
+            self.assertNotIn('ANOTHER-SECRET-VALUE', version.changed_fields)
+            self.assertNotIn('SMS', version.changed_fields)
+
+    def test_copy_refuses_a_foreign_unknown_or_non_password_entry(self):
+        from .crypto import encrypt_for_credential
+        from .models import CredentialTwoFactor
+        self._create([('SMS', '', '+57 300')])
+        mine = Credential.objects.get(name='cred')
+        other_cred = make_credential(self.user, name='other')
+        foreign = CredentialTwoFactor.objects.create(
+            credential=other_cred, name='X', encrypted_value=encrypt_for_credential(other_cred, self.user, 'foreign'))
+        url = reverse('vault-copy', args=[mine.pk])
+        self.assertEqual(self.client.post(url, {'field': f'2fa:{foreign.pk}'}).status_code, 403)
+        self.assertEqual(self.client.post(url, {'field': '2fa:' + '0' * 24}).status_code, 403)
+        self.assertEqual(self.client.post(url, {'field': '2fa:garbage'}).status_code, 403)
+        response = self._copy(mine, mine.two_factor_entries.get())
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('no-store', response['Cache-Control'])
+
+    def test_pages_never_contain_a_value_or_ciphertext(self):
+        self._create([('SMS', 'on-call', 'PHONE-VALUE-123')])
+        credential = Credential.objects.get(name='cred')
+        entry = credential.two_factor_entries.get()
+        pages = [
+            self.client.get(reverse('vault-detail', args=[credential.pk])),
+            self.client.get(reverse('vault-edit', args=[credential.pk])),
+            self.client.get(reverse('vault-list')),
+        ]
+        for response in pages:
+            html = response.content.decode()
+            self.assertNotIn('PHONE-VALUE-123', html)
+            self.assertNotIn(entry.encrypted_value, html)
+
+    def test_detail_shows_name_description_and_a_copy_button_per_entry(self):
+        self._create([('SMS', 'on-call', '+57 300'), ('App', '', 'Authy')])
+        credential = Credential.objects.get(name='cred')
+        html = self.client.get(reverse('vault-detail', args=[credential.pk])).content.decode()
+        self.assertIn('Two-factor authentication', html)
+        self.assertIn('on-call', html)
+        for entry in credential.two_factor_entries.all():
+            self.assertIn(f'data-copy-secret="2fa:{entry.pk}"', html)
+
+    def test_list_shows_only_a_count_and_search_ignores_2fa_text(self):
+        self._create([('UniqueFactorName', 'unique-desc', '+57 300'), ('App', '', 'Authy')])
+        html = self.client.get(reverse('vault-list')).content.decode()
+        self.assertIn('2FA 2', html)
+        self.assertNotIn('UniqueFactorName', html)
+        response = self.client.get(reverse('vault-list'), {'q': 'UniqueFactorName'})
+        self.assertEqual(len(response.context['credentials']), 0)
+
+    def test_import_creates_no_entries(self):
+        import uuid
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        xml = build_keepass_xml([{'title': 'imp', 'user': 'a', 'password': 'Abcdef1!x', 'url': '', 'uuid': uuid.uuid4()}])
+        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile('a.xml', xml), 'label': 'Ana'})
+        self.client.post(reverse('vault-import-confirm'))
+        self.assertEqual(Credential.objects.get(name='imp').two_factor_entries.count(), 0)
+
+    def test_form_sections_render_in_order_and_url_is_optional(self):
+        html = self.client.get(reverse('vault-create')).content.decode()
+        login = html.index('1. <span id="heading-section-1-text">')
+        url = html.index('2. URL')
+        two_factor = html.index('3. <i class="bi bi-shield-lock"></i> Two-factor authentication')
+        self.assertLess(login, url)
+        self.assertLess(url, two_factor)
+        self.assertLess(html.index('id="field-username"'), html.index('id="field-url"'))
+        self.assertIn('(optional)', html[url:two_factor])
+        response = self._create(url='')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Credential.objects.get(name='cred').url, '')

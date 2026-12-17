@@ -144,3 +144,4 @@
 | v6.4.1 | Versions Index Cleanup After Merge (duplicate row, delivered statuses) | In progress | [../.claude/v6.4.1.md](../.claude/v6.4.1.md) |
 | v6.4.2 | Same Date Selection on Every Time Page (date pickers, tolerant formats, repair rules; OpenSpec change v6-4-2) | In progress | [../openspec/changes/v6-4-2/proposal.md](../openspec/changes/v6-4-2/proposal.md) |
 | v6.5.0 | Vault Dedup and Migration (type icons, bulk move with drag and drop, import source label and origin records, duplicate review, Migration tab; OpenSpec change v6-5-0) | In progress | [../openspec/changes/v6-5-0/proposal.md](../openspec/changes/v6-5-0/proposal.md) |
+| v6.6.0 | Vault 2FA Entries (name, description and encrypted copy-only value per entry, three-section credential form; OpenSpec change v6-6-0) | In progress | [../openspec/changes/v6-6-0/proposal.md](../openspec/changes/v6-6-0/proposal.md) |

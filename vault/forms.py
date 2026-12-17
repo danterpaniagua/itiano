@@ -191,6 +191,7 @@ class CredentialForm(forms.ModelForm):
             or new_visibility != old_visibility
             or new_team_id != old_team_id
         )
+        self.secret_boundary_changing = secret_boundary_changing   # read by the 2FA entries save (vault/two_factor.py)
 
         # For any secret field NOT getting a freshly-typed value in this
         # submission, and the boundary is changing: decrypt it under the OLD

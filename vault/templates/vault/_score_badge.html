@@ -6,3 +6,4 @@
     <span class="badge text-dark" style="background:{{ c.score_color }}{% if c.password_score == 0 or c.password_score == 1 or c.password_score == 4 %};color:#fff !important{% endif %}">{{ c.score_label }}</span>
     {% endif %}
 {% endif %}
+{% if c.two_factor_count %}<span class="badge bg-info-subtle text-info-emphasis border" title="Two-factor entries"><i class="bi bi-shield-lock"></i> 2FA {{ c.two_factor_count }}</span>{% endif %}

@@ -35,6 +35,9 @@ def move_credential(credential, user, container):
     if credential.notes_shared and credential.encrypted_notes:
         shared_notes = decrypt_notes_for_credential(credential, user, credential.encrypted_notes)
 
+    from .two_factor import decrypt_entries, reencrypt_entries
+    entries = decrypt_entries(credential, user)   # 2FA values, decrypted under the OLD routing
+
     old_name = credential.container.name if credential.container_id else 'Personal'
     credential.container = container
     for field, value in plaintext.items():
@@ -45,3 +48,4 @@ def move_credential(credential, user, container):
     credential._changed_by = user
     credential._extra_changes = [f"moved from {old_name} to {container.name if container else 'Personal'}"]
     credential.save()
+    reencrypt_entries(credential, user, entries)

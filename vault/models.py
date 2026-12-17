@@ -283,3 +283,24 @@ class CredentialOrigin(models.Model):
 
     def __str__(self):
         return f"{self.source.label}: {self.credential_id}"
+
+
+class CredentialTwoFactor(models.Model):
+    """One two-factor method of a password credential (v6.6.0): a name, a description and an encrypted value.
+
+    The value is a secret (for example a phone number): encrypted with the credential's own boundary, never
+    rendered, copied through the copy endpoint. PROTECT keeps the rule that nothing here is ever cascaded away.
+    """
+    MAX_PER_CREDENTIAL = 10
+
+    credential = models.ForeignKey(Credential, on_delete=models.PROTECT, related_name='two_factor_entries')
+    name = models.CharField(max_length=60)
+    description = models.CharField(max_length=200, blank=True)
+    encrypted_value = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'pk']
+
+    def __str__(self):
+        return f"{self.name} ({self.credential_id})"

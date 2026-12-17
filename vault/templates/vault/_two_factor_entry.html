@@ -1,0 +1,26 @@
+{# One 2FA entry card in the credential form. Hidden ids first; the value field is never pre-filled. #}
+<div class="card twofa-entry">
+    <div class="card-body py-2">
+        {% for h in f.hidden_fields %}{{ h }}{% endfor %}
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label small mb-1" for="{{ f.name.id_for_label }}">Name</label>
+                {{ f.name }}
+                {% for e in f.name.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small mb-1" for="{{ f.description.id_for_label }}">Description <span class="text-muted">(optional)</span></label>
+                {{ f.description }}
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small mb-1" for="{{ f.value.id_for_label }}">Value</label>
+                {{ f.value }}
+                {% for e in f.value.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-12 col-md-1 d-flex justify-content-end">
+                {% if f.instance.pk %}<span class="d-none">{{ f.DELETE }}</span>{% endif %}
+                <button type="button" class="btn btn-sm btn-outline-danger twofa-remove" title="Remove this entry" aria-label="Remove this 2FA entry"><i class="bi bi-trash"></i></button>
+            </div>
+        </div>
+    </div>
+</div>

@@ -132,6 +132,17 @@ def decrypt_for_team(team, acting_user, token: str) -> str:
     return get_team_fernet(team, acting_user).decrypt(token.encode()).decode()
 
 
+def _rotate_two_factor(credential, old_fernet, new_fernet):
+    """Re-encrypt a credential's 2FA values (v6.6.0) with the rotated key, like its other secrets."""
+    from .models import CredentialTwoFactor
+    for entry in CredentialTwoFactor.objects.filter(credential=credential):
+        if entry.encrypted_value:
+            plaintext = old_fernet.decrypt(entry.encrypted_value.encode())
+            CredentialTwoFactor.objects.filter(pk=entry.pk).update(
+                encrypted_value=new_fernet.encrypt(plaintext).decode(),
+            )
+
+
 def rotate_team_key(team, excluded_users=None):
     """Rotate the team's key: re-encrypt all its credentials' secret fields
     with a fresh key, then re-wrap that key for current members minus
@@ -158,6 +169,7 @@ def rotate_team_key(team, excluded_users=None):
                     updates[field] = new_fernet.encrypt(plaintext).decode()
             if updates:
                 Credential.objects.filter(pk=credential.pk).update(**updates)
+            _rotate_two_factor(credential, old_fernet, new_fernet)
     else:
         # No existing key to rotate from (team had no wraps at all) — just
         # generate one fresh; there's nothing to re-encrypt.
@@ -265,6 +277,7 @@ def rotate_container_key(container, excluded_users=None):
                     updates[field] = new_fernet.encrypt(plaintext).decode()
             if updates:
                 Credential.objects.filter(pk=credential.pk).update(**updates)
+            _rotate_two_factor(credential, old_fernet, new_fernet)
     else:
         new_key = Fernet.generate_key()
 

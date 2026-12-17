@@ -13,8 +13,9 @@ from django.views.decorators.http import require_POST
 from notifications.models import notify
 
 from .forms import ContainerQuickCreateForm, CredentialForm
-from .models import Container, ContainerAccess, Credential, Tag
+from .models import Container, ContainerAccess, Credential, CredentialTwoFactor, Tag
 from .policy import get_policy
+from .two_factor import FORMSET_PREFIX, make_formset, save_entries
 from bson import ObjectId
 
 
@@ -111,6 +112,14 @@ def credential_list(request):
             tags_of.setdefault(credential_id, []).append(tag_by_id[tag_id])
     for c in credentials:
         c.tag_list = sorted(tags_of.get(c.pk, []), key=lambda t: t.name)
+    # 2FA entries: only a count per credential, from one query (never names or values in the list).
+    two_factor_counts = {}
+    for credential_id in CredentialTwoFactor.objects.filter(
+        credential_id__in=[c.pk for c in credentials],
+    ).values_list('credential_id', flat=True):
+        two_factor_counts[credential_id] = two_factor_counts.get(credential_id, 0) + 1
+    for c in credentials:
+        c.two_factor_count = two_factor_counts.get(c.pk, 0)
     # Only unresolved groups show an icon; a resolved group leaves its winner looking like any other credential.
     from .models import DuplicateGroup
     group_state = dict(DuplicateGroup.objects.filter(
@@ -221,6 +230,17 @@ def container_create(request):
     return render(request, 'vault/container_form.html', {'form': form})
 
 
+def _two_factor_formset(request, credential):
+    """The 2FA entries formset and whether it applies: only password credentials have entries."""
+    if request.method == 'POST':
+        # A POST without the formset's management fields (a stale page, a hand-made request) changes no entries.
+        active = (request.POST.get('credential_type') == Credential.TYPE_PASSWORD
+                  and f'{FORMSET_PREFIX}-TOTAL_FORMS' in request.POST)
+        return make_formset(request.POST if active else None, credential), active
+    active = credential is None or credential.credential_type == Credential.TYPE_PASSWORD
+    return make_formset(None, credential), active
+
+
 @login_required
 def credential_create(request):
     # Coming from a folder in the list: preselect that container, but only if the user may write into it.
@@ -231,12 +251,19 @@ def credential_create(request):
         if writable_containers(request.user).filter(pk=folder).exists():
             initial['container'] = folder
     form = CredentialForm(request.POST or None, initial=initial, user=request.user)
-    if form.is_valid():
+    formset, two_factor_active = _two_factor_formset(request, None)
+    form_ok = form.is_valid()
+    formset_ok = formset.is_valid() if two_factor_active else True
+    if form_ok and formset_ok:
         credential = form.save(commit=False)
         credential.owner = request.user
         credential._changed_by = request.user
+        if two_factor_active and formset.has_changed():
+            credential._extra_changes = ['2FA changed']
         credential.save()
         form._save_tags(credential)
+        if two_factor_active:
+            save_entries(formset, credential, request.user, form)
         if credential.visibility == Credential.VIS_TEAM and credential.team_id:
             _notify_credential_shared(request, credential)
         if credential.container_id:
@@ -244,6 +271,7 @@ def credential_create(request):
         return redirect('vault-list')
     return render(request, 'vault/credential_form.html', {
         'form': form,
+        'two_factor_formset': formset,
         'policy': get_policy(),
         'title': 'New Credential',
     })
@@ -260,11 +288,18 @@ def credential_edit(request, pk):
         request.POST or None, instance=credential, user=request.user,
         show_notes=show_notes, can_toggle_notes_shared=is_owner,
     )
-    if form.is_valid():
+    formset, two_factor_active = _two_factor_formset(request, credential)
+    form_ok = form.is_valid()
+    formset_ok = formset.is_valid() if two_factor_active else True
+    if form_ok and formset_ok:
         obj = form.save(commit=False)
         obj._changed_by = request.user
+        if two_factor_active and formset.has_changed():
+            obj._extra_changes = ['2FA changed']
         obj.save()
         form._save_tags(obj)
+        if two_factor_active:
+            save_entries(formset, obj, request.user, form)
         newly_team_shared = (
             obj.visibility == Credential.VIS_TEAM and obj.team_id
             and (obj.team_id != form._original_team_id or form._original_visibility != Credential.VIS_TEAM)
@@ -275,6 +310,7 @@ def credential_edit(request, pk):
     history = credential.versions.select_related('changed_by')[:20]
     return render(request, 'vault/credential_form.html', {
         'form': form,
+        'two_factor_formset': formset,
         'policy': get_policy(),
         'title': 'Edit Credential',
         'credential': credential,
@@ -311,6 +347,15 @@ def credential_copy(request, pk):
     if not _can_access(request.user, credential):
         raise PermissionDenied
     slot = request.POST.get('field', 'key')
+    if slot.startswith('2fa:'):
+        # One 2FA entry of THIS credential (a foreign or unknown id is refused like any bad slot).
+        entry_id = slot[4:]
+        entry = (CredentialTwoFactor.objects.filter(pk=entry_id, credential=credential).first()
+                 if credential.credential_type == Credential.TYPE_PASSWORD and ObjectId.is_valid(entry_id) else None)
+        if entry is None or not entry.encrypted_value:
+            raise PermissionDenied
+        from .crypto import decrypt_for_credential
+        return JsonResponse({'secret': decrypt_for_credential(credential, request.user, entry.encrypted_value)})
     field = CREDENTIAL_COPY_FIELDS.get(credential.credential_type, {}).get(slot)
     if not field:
         raise PermissionDenied
@@ -373,6 +418,10 @@ def credential_detail(request, pk):
         'can_edit': _can_edit(request.user, credential),
         'secret_rows': secret_rows,
         'container_path': _container_path(credential.container) if credential.container_id else '',
+        'two_factor_rows': [
+            {'id': e.pk, 'name': e.name, 'description': e.description}
+            for e in credential.two_factor_entries.all() if credential.credential_type == Credential.TYPE_PASSWORD
+        ],
         'clipboard_ttl': clipboard_ttl_seconds(),
     })
 
