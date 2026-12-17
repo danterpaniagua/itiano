@@ -2212,3 +2212,16 @@ class UserRegionSettingTests(TestCase):
             response = self.save(**fields)
             self.assertContains(response, 'Choose a region from the list')
         self.assertEqual(WorkSchedule.objects.get(user=self.user).region, 'Salta')
+
+
+class DateRangePartialCommentTests(TestCase):
+    def test_the_partial_prints_no_template_comment_text(self):
+        """A multi-line brace-hash comment is not a Django comment: its text (and a stray form tag) showed on the page."""
+        from django.template.loader import render_to_string
+        html = render_to_string('timetracking/_date_range_inputs.html', {
+            'range_param': 'custom', 'custom_date_from': '2026-12-01', 'custom_date_to': '2026-12-15',
+        })
+        self.assertNotIn('{#', html)
+        self.assertNotIn('The one custom date-range control', html)
+        self.assertNotIn('sits inside', html)
+        self.assertIn('name="date_from"', html)
