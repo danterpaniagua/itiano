@@ -4,6 +4,7 @@ from django.db.models import Q
 from core.models import Team
 
 from .models import Container, ContainerAccess, Credential, Tag
+from .tags import SOURCE_TAG_PREFIX, is_source_tag
 
 
 class ContainerQuickCreateForm(forms.ModelForm):
@@ -93,8 +94,9 @@ class CredentialForm(forms.ModelForm):
         self.fields['container'].empty_label = '— Personal (no container) —'
 
         if self.instance.pk:
+            # Source tags (vault_import:) belong to the import, not to the form: hidden here, kept on save.
             self.fields['tags_input'].initial = ', '.join(
-                self.instance.tags.values_list('name', flat=True)
+                n for n in self.instance.tags.values_list('name', flat=True) if not is_source_tag(n)
             )
             self.fields['notes_shared'].initial = self.instance.notes_shared
             if show_notes:
@@ -270,8 +272,19 @@ class CredentialForm(forms.ModelForm):
             self._save_tags(instance)
         return instance
 
+    def clean_tags_input(self):
+        raw = self.cleaned_data.get('tags_input', '')
+        for name in (n.strip() for n in raw.split(',')):
+            if is_source_tag(name):
+                raise forms.ValidationError(
+                    f'Tags starting with "{SOURCE_TAG_PREFIX}" are reserved for imports and cannot be added by hand.'
+                )
+        return raw
+
     def _save_tags(self, instance):
         raw = self.cleaned_data.get('tags_input', '')
         names = [n.strip() for n in raw.split(',') if n.strip()]
         tags = [Tag.objects.get_or_create(name=n)[0] for n in names]
+        if instance.pk:
+            tags += [t for t in instance.tags.all() if is_source_tag(t.name)]
         instance.tags.set(tags)

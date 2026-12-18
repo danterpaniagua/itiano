@@ -66,7 +66,9 @@ def resolve_with_winner(group, winner_pk, user, can_edit):
                           else CredentialOrigin.VERDICT_REJECTED)
         origin.save(update_fields=['verdict'])
 
-    _log(winner, user, 'duplicate resolved: kept', ['duplicate_group'])
+    from .validation import VALIDATION_FIELDS, stamp
+    stamp(winner, user)   # the winner is an explicit human choice, so it is valid
+    _log(winner, user, 'duplicate resolved: kept', ['duplicate_group'] + VALIDATION_FIELDS)
     _finish(group, user, DuplicateGroup.STATE_RESOLVED)
     return winner
 

@@ -86,6 +86,10 @@ def find_target(user, entry):
 
 def classify(user, entry, cache=None):
     """Describe what an import would do with one entry, without changing anything."""
+    return _classify(user, entry, cache)
+
+
+def _classify(user, entry, cache):
     cache = {} if cache is None else cache
     target, basis = find_target(user, entry)
     if target is None:
@@ -133,6 +137,7 @@ def _create_credential(user, entry):
     from .crypto import encrypt_for_user
     credential = Credential(
         owner=user,
+        review_state=Credential.REVIEW_PENDING,   # nothing has confirmed an imported entry yet
         credential_type=Credential.TYPE_PASSWORD,
         name=entry['name'],
         url=entry['url'],
@@ -165,6 +170,10 @@ def apply_entry(user, source, entry, cache=None):
     if outcome == OUTCOME_IDENTICAL:
         group = member.duplicate_group if member.duplicate_group_id else None
         _add_origin(member, source, entry, _verdict_for(group, entry.get('fingerprint', '')))
+        # Agreement confirms a credential that no group has doubts about; its data is never edited.
+        if group is None:
+            from .validation import mark_valid
+            mark_valid(member, user, f'confirmed by import: {source.label}')
         return OUTCOME_IDENTICAL
 
     # Differing: a new candidate joins (or opens) the pending duplicate group of the target.

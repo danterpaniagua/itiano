@@ -142,6 +142,16 @@ class Credential(models.Model):
         'DuplicateGroup', on_delete=models.SET_NULL, null=True, blank=True, related_name='credentials',
     )
 
+    # Review state (v6.7.1): has anybody confirmed this credential? Set by vault/validation.py only, never by the
+    # form. validated_by / validated_at say who made it valid and when; both stay empty for a credential that was
+    # valid from the start (created by hand).
+    REVIEW_PENDING = 'pending'
+    REVIEW_VALID = 'valid'
+    REVIEW_STATES = [(REVIEW_PENDING, 'Pending review'), (REVIEW_VALID, 'Valid')]
+    review_state = models.CharField(max_length=10, choices=REVIEW_STATES, default=REVIEW_VALID)
+    validated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    validated_at = models.DateTimeField(null=True, blank=True)
+
     # Password strength (v6.5.0): zxcvbn 0-4 computed on the server when a password is saved. Never the password
     # itself. below_policy / renew_by implement the warn-only renewal deadline (see vault/policy.py).
     password_score = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -244,6 +254,14 @@ class ImportSource(models.Model):
     label = models.CharField(max_length=200)
     file_name = models.CharField(max_length=255)
     file_hash = models.CharField(max_length=64)
+    # Import metadata (v6.7.1), all non-secret: the file itself is never stored.
+    source_tags = models.JSONField(default=list, blank=True)   # bare names, without the vault_import: prefix
+    file_format = models.CharField(max_length=10, blank=True)
+    file_size = models.BigIntegerField(default=0)
+    entry_count = models.PositiveIntegerField(default=0)
+    new_count = models.PositiveIntegerField(default=0)
+    identical_count = models.PositiveIntegerField(default=0)
+    review_count = models.PositiveIntegerField(default=0)
     imported_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
