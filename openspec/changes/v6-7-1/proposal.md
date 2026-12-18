@@ -13,7 +13,7 @@ This change is the "service wide" part of the owner's tagging improvement reques
 - Confirm by agreement: when an import entry matches an existing credential with the same password, the credential becomes valid at once and gains an origin record. Its data is never edited.
 - A match with a different password keeps today's rule: a new candidate in a pending duplicate group. Choosing the winner makes it valid; "none is right" leaves every candidate pending. A credential that belongs to a pending group is not cleared by an identical entry.
 - Record who validated and when: every time a credential becomes valid, save the user who did it and the timestamp on the credential, and show them on the detail page. For an import, the user is the one who ran it.
-- Confirm by hand: a "Mark valid" action on the detail page and the list row, and in bulk on the existing multi-select. Each change is written to the changelog.
+- Confirm by hand: a "Mark valid" action on the credential's own page only, not in the list. Each change is written to the changelog.
 - Replace the "Source label" field on the import page with "Source Tag": a multiselect of the source tags created by earlier imports, where new ones can also be created. At least one is required.
 - Store each source tag as a flat tag named `vault_import:<TAG>`. The system adds the prefix. Every credential an import creates gets all the selected source tags; existing credentials keep their tags.
 - The credential form rejects tags that start with `vault_import:`, so source tags cannot be forged or removed by hand.
@@ -28,7 +28,7 @@ Out of scope: any change to the `Tag` model, a shared tag model across apps (see
 
 ### New Capabilities
 - `vault-import-source-tags`: the Source Tag multiselect on import, the reserved `vault_import:` prefix, the tags an import applies, the credential form rule that blocks the prefix, the import metadata kept on the import record, and the already-uploaded file check.
-- `vault-credential-review-state`: the pending and valid state of a credential, how it is set, how an import entry or a person clears it, its icon, filter and bulk action.
+- `vault-credential-review-state`: the pending and valid state of a credential, how it is set, how an import entry or a person clears it, its icon and filter.
 
 ### Modified Capabilities
 - `vault-import-origins`: the source label requirement becomes source tags (file name and hash unchanged, duplicate file rejected at upload), and an identical match now also clears the pending state.

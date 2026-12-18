@@ -147,12 +147,6 @@
         </div>
         <div class="col-12 col-md-5"><select class="form-select form-select-sm"><option>Tag: all</option><option>vault_import:fileA</option><option>vault_import:fileB</option></select></div>
       </div>
-      <div class="d-flex flex-wrap gap-2 align-items-center mb-2" id="bulkBar">
-        <span class="small text-muted" id="selCount">2 selected</span>
-        <button class="btn btn-sm btn-outline-success"><i class="bi bi-check2-circle"></i> Mark valid</button>
-        <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-folder-symlink"></i> Move to…</button>
-      </div>
-
       <div class="table-responsive d-none d-md-block">
         <table class="table table-sm align-middle" id="listTable">
           <thead class="table-light"><tr><th></th><th></th><th>Name</th><th>Username</th><th>Tags</th><th class="text-end">Actions</th></tr></thead>
@@ -163,7 +157,7 @@
       <p class="mock-note mt-2 mb-0">
         <i class="bi bi-patch-question-fill pend"></i> pending review ·
         <i class="bi bi-hourglass-split grp"></i> versions to review (duplicate group) · no icon = valid.
-        Row action is icon-only; on mobile the card is tappable and the check sits beside it.
+        Mark valid is not in the list: open the credential and use the button on its page (tab 5).
       </p>
     </div>
 
@@ -319,8 +313,7 @@
     rows.forEach(function (r, i) {
       if (only && r[3] !== 'pending') return;
       var tag = r[2] ? '<span class="chip">' + r[2] + '</span>' : '';
-      var check = r[3] === 'pending'
-        ? '<button class="btn btn-sm btn-outline-success" title="Mark valid"><i class="bi bi-check2-circle"></i></button>' : '';
+      var check = '';
       tb.innerHTML += '<tr><td><input type="checkbox" class="form-check-input"' + (i < 2 ? ' checked' : '') + '></td><td>' + icon(r[3]) + '</td><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + tag + '</td><td class="text-end">' + check + '</td></tr>';
       cards.innerHTML += '<div class="d-flex gap-2 align-items-stretch"><div class="card cred-card flex-grow-1"><div class="card-body py-2"><div class="d-flex justify-content-between"><strong>' + r[0] + '</strong>' + icon(r[3]) + '</div><div class="small text-muted">' + r[1] + '</div><div class="mt-1">' + tag + '</div></div></div>' + (check ? '<div class="d-flex align-items-center">' + check + '</div>' : '') + '</div>';
     });

@@ -749,27 +749,6 @@ def credential_validate(request, pk):
 
 @login_required
 @require_POST
-def credentials_validate(request):
-    """Mark the selected credentials valid; credentials the user cannot edit are skipped and reported."""
-    from django.contrib import messages
-    from django.utils.http import url_has_allowed_host_and_scheme
-    from .validation import mark_valid_many
-    target = request.POST.get('next', '')
-    back = target if target and url_has_allowed_host_and_scheme(target, {request.get_host()}) else reverse('vault-list')
-    ids = [i for i in request.POST.getlist('ids') if ObjectId.is_valid(i)]
-    credentials = list(_visible_credentials(request.user).filter(pk__in=ids))
-    if not credentials:
-        messages.error(request, 'Select at least one credential to mark valid.')
-        return redirect(back)
-    done, skipped = mark_valid_many(credentials, request.user, _can_edit)
-    messages.success(request, f"Marked {done} credential{'s' if done != 1 else ''} valid.")
-    if skipped:
-        messages.warning(request, 'Skipped: ' + ', '.join(skipped))
-    return redirect(back)
-
-
-@login_required
-@require_POST
 def credentials_rescore(request):
     """Score again, with the current policy, the credentials this user may edit (decrypted in memory only)."""
     from django.contrib import messages

@@ -1,6 +1,6 @@
 """Review state (v6.7.1): making a credential valid, and recording who did it and when.
 
-Every path that makes a credential valid (by hand, in bulk, an identical import entry, a group winner) goes
+Every path that makes a credential valid (by hand on its page, an identical import entry, a group winner) goes
 through here, so the state, the validator, the timestamp and the changelog entry always change together.
 Nothing here edits the credential's data, and `updated_at` is left alone.
 """
@@ -30,17 +30,3 @@ def mark_valid(credential, user, reason='marked valid'):
     finally:
         credential._extra_changes = []
     return True
-
-
-def mark_valid_many(credentials, user, can_edit):
-    """Validate a selection. Returns (validated count, skipped labels): read-only ones are reported, valid ones ignored."""
-    done, skipped = 0, []
-    for credential in credentials:
-        if credential.review_state == Credential.REVIEW_VALID:
-            continue
-        if not can_edit(user, credential):
-            skipped.append(f'{credential.name} (no edit permission)')
-            continue
-        if mark_valid(credential, user):
-            done += 1
-    return done, skipped

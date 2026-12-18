@@ -23,7 +23,7 @@ A short choice field, `pending` or `valid`, default `valid`. It is separate from
 Alternative: wrap each existing credential in its own duplicate group. Rejected: one group per credential is heavy and mixes two meanings.
 
 **D1b. Who validated and when are saved on the credential.**
-`validated_by` (nullable user, `SET_NULL`) and `validated_at` (nullable datetime). One helper, used by every path that makes a credential valid (hand, bulk, import agreement, group winner), sets state, user and timestamp together and writes the changelog entry. For an import the user is the one who ran it, and the changelog entry says it was by import. Credentials that start valid (created by hand, soft-deleted at the baseline) have both fields empty: nobody validated them. The detail page shows "Validated by X on date". The changelog keeps the full history; these two fields answer the current question without reading it.
+`validated_by` (nullable user, `SET_NULL`) and `validated_at` (nullable datetime). One helper, used by every path that makes a credential valid (hand on the credential page, import agreement, group winner), sets state, user and timestamp together and writes the changelog entry. For an import the user is the one who ran it, and the changelog entry says it was by import. Credentials that start valid (created by hand, soft-deleted at the baseline) have both fields empty: nobody validated them. The detail page shows "Validated by X on date". The changelog keeps the full history; these two fields answer the current question without reading it.
 Alternative: only the changelog. Rejected: the version snapshot is not queryable by user or date for lists and reports.
 
 **D2. One data migration sets the baseline.**
@@ -39,7 +39,7 @@ In `apply_entry`, the identical path adds the origin record and, when the member
 `resolve_with_winner` sets the winner `valid` (it is the explicit human choice). `mark_none_right` leaves every candidate `pending`. Reopening a group does not change states.
 
 **D6. Mark valid by hand.**
-POST endpoints for one credential and for a selection, permission checked per credential like the bulk move (credentials the user cannot edit are skipped and reported, never named if invisible). Already valid credentials are ignored.
+One POST endpoint for one credential, used only from the credential's own page: the list has no Mark valid control, per row or in bulk, by the owner's decision. A user who cannot edit the credential gets a refusal. Already valid credentials are ignored.
 
 **D7. Icon and filter.**
 A distinct icon for pending review, different from the two duplicate-group icons, on list rows, cards and the detail header. The list filter `?review=pending` follows the existing filter pattern and combines with the others.
@@ -68,7 +68,7 @@ So a credential's origin is filterable. Hiding them is possible later without ch
 ## Risks / Trade-offs
 
 - [One wrong file confirms a wrong password] -> Accepted by the owner (D4); each clearing is in the changelog, and a credential in a disagreeing group is never cleared.
-- [Every credential starts pending, so the list is noisy at first] -> The filter and the bulk "Mark valid" let the owner work through it; imports clear most of it.
+- [Every credential starts pending, so the list is noisy at first] -> The filter lists them and each is opened and marked from its own page; imports clear most of it.
 - [The data migration touches every credential document] -> Two bulk updates, no per-row loop; check the row count first and run it off-peak.
 - [Imported credentials with no match start pending] -> Assumption in D3, one constant to change.
 - [Tags are global, so another user may see a source tag name on a shared credential] -> Same exposure as any tag; visibility follows the credential.

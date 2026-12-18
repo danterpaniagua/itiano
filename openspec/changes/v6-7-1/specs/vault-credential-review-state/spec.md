@@ -59,15 +59,19 @@ The system SHALL set a pending credential to valid when an import entry matches 
 - **THEN** the credential stays pending and gains an origin record
 
 ### Requirement: Cleared by hand
-The system SHALL let a user who may edit a credential mark it valid from its detail page and its list row, and in bulk from the list selection. Credentials the user cannot edit SHALL be skipped and reported, and a credential that is already valid SHALL be left unchanged. Each change SHALL be recorded in the changelog, and the actions MUST use POST.
+The system SHALL let a user who may edit a pending credential mark it valid from that credential's own page only: the list MUST NOT offer a Mark valid control, neither per row nor in bulk. A user who cannot edit the credential MUST NOT be offered the action or be able to use it, and a credential that is already valid SHALL be left unchanged. Each change SHALL be recorded in the changelog, and the action MUST use POST.
 
 #### Scenario: Mark one valid
 - **WHEN** a user marks a pending credential valid on its detail page
 - **THEN** it becomes valid and the changelog records who did it
 
-#### Scenario: Bulk mark with a read-only credential
-- **WHEN** a user selects three pending credentials, one of which they cannot edit, and marks them valid
-- **THEN** two become valid and the report says one was skipped
+#### Scenario: No control in the list
+- **WHEN** the vault list shows pending credentials
+- **THEN** no row, card or bulk action offers Mark valid
+
+#### Scenario: Read-only user
+- **WHEN** a user who cannot edit a pending credential opens its page, or posts to the mark-valid endpoint
+- **THEN** the page offers no Mark valid button and the post is refused
 
 #### Scenario: GET rejected
 - **WHEN** a GET is sent to a mark-valid endpoint
