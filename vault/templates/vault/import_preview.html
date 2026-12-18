@@ -7,17 +7,16 @@
 </div>
 
 <div class="alert alert-info">
-    Source <strong>{{ label }}</strong> <span class="text-muted">({{ file_name }})</span>:
-    <strong>{{ new_count }}</strong> new,
-    <strong>{{ identical_count }}</strong> identical,
+    Source tags: {% for tag in source_tags %}<span class="badge rounded-pill text-bg-primary">{{ tag }}</span> {% endfor %}
+    <span class="text-muted">· {{ file_name }} ({{ file_format }}, {{ file_size|filesizeformat }}, {{ entries|length }} entries)</span><br>
+    <strong>{{ new_count }}</strong> new (pending review until confirmed),
+    <strong>{{ identical_count }}</strong> identical (confirm their existing credentials),
     <strong>{{ differing_count }}</strong> differing (sent to duplicate review).
-    Nothing is skipped.
+    Nothing is skipped and no existing credential is edited.
 </div>
 
-{% if already_imported %}
-<div class="alert alert-warning">
-    This exact file was already imported. Confirming will not add anything.
-</div>
+{% if name_note %}
+<div class="alert alert-secondary py-2 small"><i class="bi bi-info-circle"></i> {{ name_note }}</div>
 {% endif %}
 
 <div class="table-responsive d-none d-md-block mb-3">
@@ -40,8 +39,8 @@
                 <td class="small">{{ e.basis }}</td>
                 <td>
                     {% if e.outcome == 'new' %}<span class="badge bg-success">New</span>
-                    {% elif e.outcome == 'identical' %}<span class="badge bg-secondary">Identical</span>
-                    {% else %}<span class="badge bg-warning text-dark">Differs: review</span>{% endif %}
+                    {% elif e.outcome == 'identical' %}<span class="badge bg-secondary">Identical: confirms existing</span>
+                    {% else %}<span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Review: password differs</span>{% endif %}
                 </td>
             </tr>
             {% endfor %}
@@ -56,8 +55,8 @@
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start">
                 <strong>{{ e.name }}</strong>
                 {% if e.outcome == 'new' %}<span class="badge bg-success">New</span>
-                {% elif e.outcome == 'identical' %}<span class="badge bg-secondary">Identical</span>
-                {% else %}<span class="badge bg-warning text-dark">Differs: review</span>{% endif %}
+                {% elif e.outcome == 'identical' %}<span class="badge bg-secondary">Identical: confirms existing</span>
+                {% else %}<span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Review: password differs</span>{% endif %}
             </div>
             <div class="small text-muted">{{ e.username }}{% if e.username and e.url %} · {% endif %}{{ e.url|truncatechars:40 }}</div>
             <div class="small">{{ e.basis }}</div>

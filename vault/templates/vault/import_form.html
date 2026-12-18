@@ -10,13 +10,13 @@
 </div>
 
 <div class="row">
-<div class="col-12 col-md-6">
+<div class="col-12 col-md-8 col-lg-6">
 
 {% if error %}
 <div class="alert alert-danger">{{ error }}</div>
 {% endif %}
 
-<form method="post" enctype="multipart/form-data">
+<form method="post" enctype="multipart/form-data" id="import-form">
     {% csrf_token %}
     <div class="mb-3">
         <label class="form-label fw-semibold">File</label>
@@ -24,15 +24,25 @@
         <div class="form-text">Supported: KeePass 2 (.kdbx) or KeePass XML export (.xml).</div>
     </div>
     <div class="mb-3">
-        <label class="form-label fw-semibold" for="import-label">Source label <span class="text-danger">*</span></label>
-        <input type="text" name="label" id="import-label" class="form-control" maxlength="200" value="{{ label }}" required>
-        <div class="form-text">Who or what this file comes from. Defaults to the file name and is shown in each credential's Migration tab.</div>
+        <label class="form-label fw-semibold" for="source-existing">Source Tag <span class="text-danger">*</span></label>
+        <div id="source-chips" class="d-flex flex-wrap gap-1 mb-2"></div>
+        <div id="source-inputs"></div>
+        <div id="source-error" class="text-danger small mb-1 d-none">At least one source tag is required.</div>
+        <select id="source-existing" class="form-select mb-2">
+            <option value="">Select an existing tag…</option>
+            {% for name in choices %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+        </select>
+        <div class="input-group">
+            <input type="text" id="source-new" class="form-control" maxlength="87" placeholder="Or type a new tag" aria-label="New source tag">
+            <button type="button" class="btn btn-outline-primary" id="source-add">Add</button>
+        </div>
+        <div class="form-text">Saved as <code>vault_import:&lt;tag&gt;</code> on every credential this import creates, and on the import record. You never type the prefix.</div>
     </div>
     <div class="mb-3">
         <label class="form-label fw-semibold">Master Password <span class="text-muted fw-normal small">(required for .kdbx)</span></label>
         <input type="password" name="password" class="form-control" autocomplete="off">
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
         <button type="submit" class="btn btn-primary">Preview Import</button>
         <a href="{% url 'vault-list' %}" class="btn btn-outline-secondary">Cancel</a>
     </div>
@@ -40,10 +50,51 @@
 
 </div>
 </div>
+{{ picked|json_script:"picked-tags" }}
+{{ choices|json_script:"known-tags" }}
 <script>
-    document.getElementById('import-file').addEventListener('change', function () {
-        var label = document.getElementById('import-label');
-        if (!label.value && this.files.length) { label.value = this.files[0].name; }
+(function () {
+    var picked = JSON.parse(document.getElementById('picked-tags').textContent) || [];
+    var known = JSON.parse(document.getElementById('known-tags').textContent) || [];
+    var chips = document.getElementById('source-chips');
+    var inputs = document.getElementById('source-inputs');
+    var errorEl = document.getElementById('source-error');
+
+    function render() {
+        chips.innerHTML = ''; inputs.innerHTML = '';
+        picked.forEach(function (name) {
+            var chip = document.createElement('span');
+            chip.className = 'badge rounded-pill ' + (known.indexOf(name) === -1 ? 'text-bg-success' : 'text-bg-primary');
+            chip.textContent = name + (known.indexOf(name) === -1 ? ' (new) ' : ' ');
+            var x = document.createElement('button');
+            x.type = 'button'; x.className = 'btn-close btn-close-white ms-1'; x.setAttribute('aria-label', 'Remove ' + name);
+            x.style.fontSize = '.6rem';
+            x.onclick = function () { picked = picked.filter(function (n) { return n !== name; }); render(); };
+            chip.appendChild(x);
+            chips.appendChild(chip);
+            var hidden = document.createElement('input');
+            hidden.type = 'hidden'; hidden.name = 'source_tags'; hidden.value = name;
+            inputs.appendChild(hidden);
+        });
+        errorEl.classList.toggle('d-none', picked.length > 0);
+    }
+    function add(raw) {
+        var name = (raw || '').trim().replace(/^vault_import:/, '').trim();
+        if (name && picked.indexOf(name) === -1) { picked.push(name); render(); }
+    }
+    document.getElementById('source-existing').addEventListener('change', function () { add(this.value); this.value = ''; });
+    document.getElementById('source-add').addEventListener('click', function () {
+        var field = document.getElementById('source-new'); add(field.value); field.value = '';
     });
+    document.getElementById('source-new').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); add(this.value); this.value = ''; }
+    });
+    document.getElementById('import-form').addEventListener('submit', function (e) {
+        var pending = document.getElementById('source-new').value;
+        if (pending.trim()) { add(pending); document.getElementById('source-new').value = ''; }
+        if (!picked.length) { e.preventDefault(); errorEl.classList.remove('d-none'); }
+    });
+    render();
+})();
 </script>
 {% endblock %}

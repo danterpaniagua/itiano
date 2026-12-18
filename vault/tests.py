@@ -380,6 +380,8 @@ class ImportOriginsTests(TestCase):
 
     def _upload(self, xml, name='export.xml', **data):
         from django.core.files.uploadedfile import SimpleUploadedFile
+        if 'label' in data:   # tests name the source with one word; the form takes source tags
+            data['source_tags'] = [data.pop('label')]
         return self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile(name, xml), **data})
 
     def _import(self, xml, name='export.xml', **data):
@@ -387,15 +389,85 @@ class ImportOriginsTests(TestCase):
         self.assertEqual(response.status_code, 200, getattr(response, 'content', b'')[:300])
         return self.client.post(reverse('vault-import-confirm'))
 
-    def test_label_defaults_to_file_name(self):
+    def test_source_tags_and_file_data_are_saved_on_the_import_record(self):
+        import hashlib
         from .models import ImportSource
-        self._import(self._xml(), name='Passwords.xml')
-        self.assertEqual(ImportSource.objects.get(user=self.user).label, 'Passwords.xml')
+        xml = self._xml()
+        self._import(xml, name='Passwords.xml', source_tags=['fileA', 'fileB'])
+        source = ImportSource.objects.get(user=self.user)
+        self.assertEqual(source.source_tags, ['fileA', 'fileB'])
+        self.assertEqual(source.label, 'fileA, fileB')
+        self.assertEqual(source.file_name, 'Passwords.xml')
+        self.assertEqual(source.file_hash, hashlib.sha256(xml).hexdigest())
+        self.assertEqual((source.file_format, source.file_size, source.entry_count), ('xml', len(xml), 1))
+        self.assertEqual((source.new_count, source.identical_count, source.review_count), (1, 0, 0))
 
-    def test_blank_label_is_rejected_and_nothing_is_parsed(self):
-        response = self._upload(self._xml(), label='   ')
-        self.assertContains(response, 'Source label is required.')
+    def test_no_source_tag_is_rejected_and_nothing_is_parsed(self):
+        response = self._upload(self._xml())
+        self.assertContains(response, 'At least one source tag is required.')
         self.assertNotIn('vault_import', self.client.session)
+
+    def test_source_tags_are_saved_on_the_credentials_an_import_creates(self):
+        self._import(self._xml(), source_tags=['fileA', 'fileB'])
+        credential = Credential.objects.get(owner=self.user)
+        names = set(credential.tags.values_list('name', flat=True))
+        self.assertTrue({'vault_import:fileA', 'vault_import:fileB', 'keepassx'} <= names)
+
+    def test_existing_credential_tags_are_unchanged_by_an_identical_entry(self):
+        self._import(self._xml(), source_tags=['fileA'])
+        credential = Credential.objects.get(owner=self.user)
+        before = sorted(credential.tags.values_list('name', flat=True))
+        self._import(self._xml() + b'<!-- other -->', source_tags=['fileB'])
+        self.assertEqual(sorted(credential.tags.values_list('name', flat=True)), before)
+
+    def test_counts_are_saved_for_identical_and_differing_entries(self):
+        from .models import ImportSource
+        self._import(self._xml(), source_tags=['fileA'])
+        self._import(self._xml() + b'<!-- b -->', source_tags=['fileB'])
+        self._import(self._xml(password='Other-Pa55') + b'<!-- c -->', source_tags=['fileC'])
+        by_label = {s.label: s for s in ImportSource.objects.filter(user=self.user)}
+        self.assertEqual((by_label['fileB'].identical_count, by_label['fileB'].new_count), (1, 0))
+        self.assertEqual((by_label['fileC'].review_count, by_label['fileC'].identical_count), (1, 0))
+
+    def test_source_tags_are_saved_even_when_no_credential_is_created(self):
+        from .models import ImportSource
+        self._import(self._xml(), source_tags=['fileA'])
+        self._import(self._xml() + b'<!-- b -->', source_tags=['fileB'])
+        self.assertEqual(ImportSource.objects.get(user=self.user, label='fileB').source_tags, ['fileB'])
+        self.assertEqual(Credential.objects.filter(owner=self.user).count(), 1)
+
+    def test_typed_prefix_is_not_doubled_and_picker_lists_bare_names(self):
+        self._import(self._xml(), source_tags=['vault_import:fileA'])
+        self.assertTrue(Credential.objects.get(owner=self.user).tags.filter(name='vault_import:fileA').exists())
+        page = self.client.get(reverse('vault-import'))
+        self.assertEqual(page.context['choices'], ['fileA'])
+
+    def test_an_already_imported_file_is_rejected_before_parsing_and_names_the_earlier_import(self):
+        xml = self._xml()
+        self._import(xml, source_tags=['fileA'])
+        # Refused on the hash alone (a new file name, no master password), before anything is parsed.
+        response = self._upload(xml, name='renamed.xml', source_tags=['fileB'])
+        self.assertContains(response, 'already imported')
+        self.assertContains(response, 'fileA')
+        self.assertNotIn('vault_import', self.client.session)
+
+    def test_same_name_with_different_content_is_accepted_with_a_note(self):
+        self._import(self._xml(), name='Passwords.xml', source_tags=['fileA'])
+        response = self._upload(self._xml(password='Other-Pa55'), name='Passwords.xml', source_tags=['fileB'])
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'was imported before')
+
+    def test_stale_confirm_of_an_imported_hash_adds_nothing(self):
+        from .models import CredentialOrigin
+        xml = self._xml()
+        self._upload(xml, source_tags=['fileA'])
+        stale = self.client.session['vault_import']
+        self.client.post(reverse('vault-import-confirm'))
+        session = self.client.session
+        session['vault_import'] = stale
+        session.save()
+        self.client.post(reverse('vault-import-confirm'))
+        self.assertEqual(CredentialOrigin.objects.count(), 1)
 
     def test_unsupported_file_type(self):
         response = self._upload(b'a,b', name='export.csv', label='Ana')
@@ -501,7 +573,7 @@ class DuplicateReviewTests(TestCase):
         xml = build_keepass_xml([{
             'title': 'prod-db-01', 'user': 'admin', 'password': password, 'url': 'db01.corp', 'uuid': uid or self.uuid,
         }]) + f'<!-- {label} -->'.encode()
-        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile(f'{label}.xml', xml), 'label': label})
+        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile(f'{label}.xml', xml), 'source_tags': [label]})
         self.client.post(reverse('vault-import-confirm'))
 
     def _credential(self, password):
@@ -626,7 +698,7 @@ class MigrationTabAndIconTests(TestCase):
         xml = build_keepass_xml([{
             'title': 'prod-db-01', 'user': 'admin', 'password': password, 'url': 'db01.corp', 'uuid': self.uuid,
         }]) + f'<!-- {label} -->'.encode()
-        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile(f'{label}.xml', xml), 'label': label})
+        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile(f'{label}.xml', xml), 'source_tags': [label]})
         self.client.post(reverse('vault-import-confirm'))
 
     def _detail(self, credential):
@@ -833,7 +905,7 @@ class ImportedCredentialCopyTests(TestCase):
         xml = build_keepass_xml([{
             'title': 'prod-db-01', 'user': 'admin', 'password': SECRET, 'url': 'db01.corp', 'uuid': uuid.uuid4(),
         }])
-        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile('a.xml', xml), 'label': 'Ana'})
+        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile('a.xml', xml), 'source_tags': ['Ana']})
         self.client.post(reverse('vault-import-confirm'))
         credential = Credential.objects.get(owner=user)
         response = self.client.post(reverse('vault-copy', args=[credential.pk]), {'field': 'key'})
@@ -1064,7 +1136,7 @@ class PasswordScoreOnSaveTests(TestCase):
             {'title': 'weak-one', 'user': 'a', 'password': 'abc', 'url': '', 'uuid': uuid.uuid4()},
             {'title': 'strong-one', 'user': 'b', 'password': 'Correct-Horse-Battery-Staple-7', 'url': '', 'uuid': uuid.uuid4()},
         ])
-        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile('a.xml', xml), 'label': 'Ana'})
+        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile('a.xml', xml), 'source_tags': ['Ana']})
         self.client.post(reverse('vault-import-confirm'))
         weak = Credential.objects.get(name='weak-one')
         strong = Credential.objects.get(name='strong-one')
@@ -1497,7 +1569,7 @@ class TwoFactorEntriesTests(TestCase):
         import uuid
         from django.core.files.uploadedfile import SimpleUploadedFile
         xml = build_keepass_xml([{'title': 'imp', 'user': 'a', 'password': 'Abcdef1!x', 'url': '', 'uuid': uuid.uuid4()}])
-        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile('a.xml', xml), 'label': 'Ana'})
+        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile('a.xml', xml), 'source_tags': ['Ana']})
         self.client.post(reverse('vault-import-confirm'))
         self.assertEqual(Credential.objects.get(name='imp').two_factor_entries.count(), 0)
 
@@ -1513,3 +1585,417 @@ class TwoFactorEntriesTests(TestCase):
         response = self._create(url='')
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Credential.objects.get(name='cred').url, '')
+
+
+class SourceTagNameTests(TestCase):
+    """The reserved vault_import: prefix (v6.7.1): added by the system, exactly once."""
+
+    def test_prefix_is_added(self):
+        from .tags import source_tag_name
+        self.assertEqual(source_tag_name('fileA'), 'vault_import:fileA')
+
+    def test_typed_prefix_is_not_doubled(self):
+        from .tags import source_tag_name
+        self.assertEqual(source_tag_name('vault_import:fileA'), 'vault_import:fileA')
+
+    def test_name_is_trimmed(self):
+        from .tags import source_tag_name
+        self.assertEqual(source_tag_name('  fileA  '), 'vault_import:fileA')
+
+    def test_empty_name_is_rejected(self):
+        from .tags import SourceTagError, source_tag_name
+        for raw in ('', '   ', 'vault_import:', None):
+            with self.assertRaises(SourceTagError):
+                source_tag_name(raw)
+
+    def test_name_longer_than_the_tag_limit_is_rejected(self):
+        from .tags import SourceTagError, source_tag_name
+        limit = 100 - len('vault_import:')
+        self.assertEqual(len(source_tag_name('x' * limit)), 100)
+        with self.assertRaises(SourceTagError):
+            source_tag_name('x' * (limit + 1))
+
+    def test_clean_list_drops_blanks_and_duplicates_and_needs_one(self):
+        from .tags import SourceTagError, clean_source_tag_names
+        self.assertEqual(
+            clean_source_tag_names(['fileA', '', 'vault_import:fileA', 'fileB']),
+            ['vault_import:fileA', 'vault_import:fileB'],
+        )
+        with self.assertRaises(SourceTagError):
+            clean_source_tag_names(['', '  '])
+
+    def test_choices_list_bare_names_of_source_tags_only(self):
+        from .models import Tag
+        from .tags import source_tag_choices
+        for name in ('vault_import:fileB', 'vault_import:fileA', 'prod'):
+            Tag.objects.create(name=name)
+        self.assertEqual(source_tag_choices(), ['fileA', 'fileB'])
+
+
+class SourceTagFormTests(TestCase):
+    """Source tags cannot be typed into the credential form and survive an edit (v6.7.1)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('ope_test', password='x')
+        self.client.force_login(self.user)
+
+    def _data(self, **extra):
+        data = {
+            'name': 'cred', 'credential_type': 'password', 'visibility': 'personal', 'password': 'Abcdef1!x',
+            'twofa-TOTAL_FORMS': 0, 'twofa-INITIAL_FORMS': 0, 'twofa-MIN_NUM_FORMS': 0, 'twofa-MAX_NUM_FORMS': 10,
+        }
+        data.update(extra)
+        return data
+
+    def test_typed_prefix_is_rejected_on_create(self):
+        response = self.client.post(reverse('vault-create'), self._data(tags_input='prod, vault_import:fileA'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'reserved for imports')
+        self.assertFalse(Credential.objects.filter(name='cred').exists())
+
+    def test_edit_keeps_source_tags_and_hides_them_from_the_field(self):
+        from .models import Tag
+        credential = make_credential(self.user, name='cred')
+        credential.tags.set([Tag.objects.create(name='vault_import:fileA'), Tag.objects.create(name='old')])
+        page = self.client.get(reverse('vault-edit', args=[credential.pk]))
+        self.assertEqual(page.context['form'].fields['tags_input'].initial, 'old')
+        response = self.client.post(
+            reverse('vault-edit', args=[credential.pk]), self._data(password='', tags_input='new'),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(sorted(credential.tags.values_list('name', flat=True)), ['new', 'vault_import:fileA'])
+
+    def test_edit_rejects_a_typed_prefix(self):
+        credential = make_credential(self.user, name='cred')
+        response = self.client.post(
+            reverse('vault-edit', args=[credential.pk]), self._data(password='', tags_input='vault_import:x'),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(credential.tags.count(), 0)
+
+
+class ImportSourceMetadataTests(TestCase):
+    """New ImportSource metadata fields read cleanly on a row made the old way (v6.7.1)."""
+
+    def test_defaults_are_empty_and_zero(self):
+        from .models import ImportSource
+        user = User.objects.create_user('ope_test', password='x')
+        source = ImportSource.objects.create(user=user, label='old', file_name='a.kdbx', file_hash='h' * 64)
+        source.refresh_from_db()
+        self.assertEqual(source.source_tags, [])
+        self.assertEqual(source.file_format, '')
+        self.assertEqual(
+            (source.file_size, source.entry_count, source.new_count, source.identical_count, source.review_count),
+            (0, 0, 0, 0, 0),
+        )
+
+
+class ReviewStateTests(TestCase):
+    """Pending / valid state of a credential, who validated it and when (v6.7.1)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('ope_test', password='x')
+        self.other = User.objects.create_user('agent_test', password='x')
+        self.counter = 0
+
+    def _entry(self, password=SECRET, uid='11111111-2222-3333-4444-555555555555', name='prod-db-01'):
+        from .crypto import secret_fingerprint
+        return {
+            'name': name, 'url': 'db01.corp', 'username': 'admin', 'password': password, 'notes': '', 'tags': [],
+            'uuid': uid, 'group_path': '', 'fingerprint': secret_fingerprint(password),
+        }
+
+    def _import(self, entries, label=None):
+        from .models import ImportSource
+        from .origins import apply_import
+        self.counter += 1
+        source = ImportSource.objects.create(
+            user=self.user, label=label or f'src{self.counter}', file_name=f'f{self.counter}.xml',
+            file_hash=str(self.counter) * 64,
+        )
+        return apply_import(self.user, source, entries)
+
+    def _group(self):
+        from .models import DuplicateGroup
+        return DuplicateGroup.objects.get(owner=self.user)
+
+    # --- baseline and creation -------------------------------------------------------------------------------
+
+    def test_hand_created_credential_is_valid_with_no_validator(self):
+        credential = make_credential(self.user)
+        self.assertEqual(credential.review_state, Credential.REVIEW_VALID)
+        self.assertIsNone(credential.validated_by)
+        self.assertIsNone(credential.validated_at)
+
+    def test_baseline_sets_live_pending_and_deleted_valid(self):
+        import importlib
+        from django.apps import apps
+        migration = importlib.import_module('vault.migrations.0006_credential_review_state')
+        live = make_credential(self.user, name='live')
+        deleted = make_credential(self.user, name='gone', is_deleted=True)
+        migration.set_baseline(apps, None)
+        live.refresh_from_db()
+        deleted.refresh_from_db()
+        self.assertEqual(live.review_state, Credential.REVIEW_PENDING)
+        self.assertEqual(deleted.review_state, Credential.REVIEW_VALID)
+
+    def test_import_created_credential_is_pending(self):
+        self._import([self._entry()])
+        credential = Credential.objects.get(owner=self.user)
+        self.assertEqual(credential.review_state, Credential.REVIEW_PENDING)
+        self.assertIsNone(credential.validated_by)
+
+    # --- helper ---------------------------------------------------------------------------------------------
+
+    def test_mark_valid_records_validator_time_and_changelog_without_touching_data(self):
+        from .validation import mark_valid
+        credential = make_credential(self.user, name='cred')
+        Credential.objects.filter(pk=credential.pk).update(review_state=Credential.REVIEW_PENDING)
+        credential.refresh_from_db()
+        updated_at, password = credential.updated_at, credential.encrypted_password
+        self.assertTrue(mark_valid(credential, self.user))
+        credential.refresh_from_db()
+        self.assertEqual(credential.review_state, Credential.REVIEW_VALID)
+        self.assertEqual(credential.validated_by, self.user)
+        self.assertIsNotNone(credential.validated_at)
+        self.assertEqual((credential.updated_at, credential.encrypted_password), (updated_at, password))
+        self.assertIn('marked valid', credential.versions.first().changed_fields)
+
+    def test_mark_valid_on_a_valid_credential_changes_nothing(self):
+        from .validation import mark_valid
+        credential = make_credential(self.user)
+        before = credential.versions.count()
+        self.assertFalse(mark_valid(credential, self.other))
+        credential.refresh_from_db()
+        self.assertIsNone(credential.validated_by)
+        self.assertEqual(credential.versions.count(), before)
+
+    # --- cleared by an identical entry ----------------------------------------------------------------------
+
+    def test_identical_entry_clears_a_pending_credential_and_records_the_importer(self):
+        self._import([self._entry()])
+        credential = Credential.objects.get(owner=self.user)
+        updated_at, password, name = credential.updated_at, credential.encrypted_password, credential.name
+        self._import([self._entry()], label='fileB')
+        credential.refresh_from_db()
+        self.assertEqual(credential.review_state, Credential.REVIEW_VALID)
+        self.assertEqual(credential.validated_by, self.user)
+        self.assertIsNotNone(credential.validated_at)
+        self.assertEqual((credential.updated_at, credential.encrypted_password, credential.name),
+                         (updated_at, password, name))
+        self.assertIn('confirmed by import: fileB', credential.versions.first().changed_fields)
+        self.assertEqual(Credential.objects.filter(owner=self.user).count(), 1)
+
+    def test_identical_entry_keeps_the_first_validator_of_a_valid_credential(self):
+        from .validation import mark_valid
+        self._import([self._entry()])
+        credential = Credential.objects.get(owner=self.user)
+        mark_valid(credential, self.other)
+        stamp = Credential.objects.get(pk=credential.pk).validated_at
+        self._import([self._entry()])
+        credential.refresh_from_db()
+        self.assertEqual(credential.validated_by, self.other)
+        self.assertEqual(credential.validated_at, stamp)
+
+    def test_differing_entry_does_not_clear_and_opens_a_group(self):
+        self._import([self._entry()])
+        self._import([self._entry('Other-Pa55')])
+        states = set(Credential.objects.filter(owner=self.user).values_list('review_state', flat=True))
+        self.assertEqual(states, {Credential.REVIEW_PENDING})
+        self.assertEqual(Credential.objects.filter(duplicate_group=self._group()).count(), 2)
+
+    def test_member_of_a_pending_group_is_not_cleared_by_an_identical_entry(self):
+        from .models import CredentialOrigin
+        self._import([self._entry()])
+        self._import([self._entry('Other-Pa55')])
+        self._import([self._entry()])
+        states = set(Credential.objects.filter(owner=self.user).values_list('review_state', flat=True))
+        self.assertEqual(states, {Credential.REVIEW_PENDING})
+        self.assertEqual(CredentialOrigin.objects.count(), 3)
+
+    # --- group resolution -----------------------------------------------------------------------------------
+
+    def test_winner_becomes_valid_with_validator_and_none_right_leaves_pending(self):
+        from .review import mark_none_right, resolve_with_winner
+        self._import([self._entry()])
+        self._import([self._entry('Other-Pa55')])
+        group = self._group()
+        mark_none_right(group, self.user, lambda c: True)
+        states = set(Credential.objects.filter(duplicate_group=group).values_list('review_state', flat=True))
+        self.assertEqual(states, {Credential.REVIEW_PENDING})
+        from .review import reopen
+        reopen(group, self.user, lambda c: True)
+        winner = Credential.objects.filter(duplicate_group=group).order_by('-created_at').first()
+        resolve_with_winner(group, winner.pk, self.user, lambda c: True)
+        winner.refresh_from_db()
+        self.assertEqual(winner.review_state, Credential.REVIEW_VALID)
+        self.assertEqual(winner.validated_by, self.user)
+        self.assertIsNotNone(winner.validated_at)
+
+    # --- views ----------------------------------------------------------------------------------------------
+
+    def _pending(self, owner, name='cred', **fields):
+        credential = make_credential(owner, name=name, **fields)
+        Credential.objects.filter(pk=credential.pk).update(review_state=Credential.REVIEW_PENDING)
+        credential.refresh_from_db()
+        return credential
+
+    def test_mark_valid_view_validates_and_get_is_rejected(self):
+        credential = self._pending(self.user)
+        self.client.force_login(self.user)
+        url = reverse('vault-validate', args=[credential.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url).status_code, 302)
+        credential.refresh_from_db()
+        self.assertEqual(credential.review_state, Credential.REVIEW_VALID)
+        self.assertEqual(credential.validated_by, self.user)
+
+    def test_mark_valid_view_forbids_a_user_who_cannot_edit(self):
+        credential = self._pending(self.user)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(reverse('vault-validate', args=[credential.pk])).status_code, 403)
+        credential.refresh_from_db()
+        self.assertEqual(credential.review_state, Credential.REVIEW_PENDING)
+
+    def test_bulk_validate_skips_what_the_user_cannot_edit_and_reports_it(self):
+        mine_1 = self._pending(self.user, name='mine-1')
+        mine_2 = self._pending(self.user, name='mine-2')
+        team = Team.objects.create(name='Ops')
+        team.members.add(self.user)
+        shared = self._pending(self.other, name='shared')
+        Credential.objects.filter(pk=shared.pk).update(visibility=Credential.VIS_TEAM, team=team)
+        self.client.force_login(self.user)
+        url = reverse('vault-validate-many')
+        self.assertEqual(self.client.get(url).status_code, 405)
+        response = self.client.post(url, {'ids': [str(mine_1.pk), str(mine_2.pk), str(shared.pk)]}, follow=True)
+        texts = [str(m) for m in response.context['messages']]
+        self.assertTrue(any('Marked 2 credentials valid' in t for t in texts))
+        self.assertTrue(any('shared (no edit permission)' in t for t in texts))
+        for credential, expected in ((mine_1, 'valid'), (mine_2, 'valid'), (shared, 'pending')):
+            credential.refresh_from_db()
+            self.assertEqual(credential.review_state, expected)
+
+    def test_bulk_validate_ignores_already_valid_and_invisible_credentials(self):
+        valid = make_credential(self.user, name='fine')
+        hidden = self._pending(self.other, name='hidden')
+        self.client.force_login(self.user)
+        before = valid.versions.count()
+        self.client.post(reverse('vault-validate-many'), {'ids': [str(valid.pk), str(hidden.pk)]})
+        valid.refresh_from_db()
+        hidden.refresh_from_db()
+        self.assertEqual(valid.versions.count(), before)
+        self.assertEqual(hidden.review_state, Credential.REVIEW_PENDING)
+
+
+class ReviewStateListAndDetailTests(TestCase):
+    """Pending icon, filter, Mark valid controls and the validation line (v6.7.1)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('ope_test', password='x')
+        self.client.force_login(self.user)
+        self.pending = make_credential(self.user, name='pending-one')
+        Credential.objects.filter(pk=self.pending.pk).update(review_state=Credential.REVIEW_PENDING)
+        self.valid = make_credential(self.user, name='valid-one')
+
+    def test_list_shows_the_pending_icon_and_mark_valid_only_for_pending(self):
+        html = self.client.get(reverse('vault-list')).content.decode()
+        self.assertIn('aria-label="Pending review"', html)
+        self.assertIn(reverse('vault-validate', args=[self.pending.pk]), html)
+        self.assertNotIn(reverse('vault-validate', args=[self.valid.pk]), html)
+
+    def test_pending_filter_lists_only_pending_and_combines_with_search(self):
+        response = self.client.get(reverse('vault-list'), {'review': 'pending'})
+        names = [c.name for c in response.context['credentials']]
+        self.assertEqual(names, ['pending-one'])
+        self.assertEqual(response.context['pending_review'], 1)
+        response = self.client.get(reverse('vault-list'), {'review': 'pending', 'q': 'valid-one'})
+        self.assertEqual(list(response.context['credentials']), [])
+
+    def test_list_has_the_bulk_mark_valid_form(self):
+        html = self.client.get(reverse('vault-list')).content.decode()
+        self.assertIn(reverse('vault-validate-many'), html)
+        self.assertIn('id="bulk-validate-btn"', html)
+
+    def test_detail_of_a_pending_credential_offers_mark_valid_to_editors_only(self):
+        url = reverse('vault-detail', args=[self.pending.pk])
+        self.assertContains(self.client.get(url), reverse('vault-validate', args=[self.pending.pk]))
+        self.assertContains(self.client.get(url), 'Pending review')
+        reader = User.objects.create_user('agent_test', password='x')
+        team = Team.objects.create(name='Ops')
+        team.members.add(reader)
+        Credential.objects.filter(pk=self.pending.pk).update(visibility=Credential.VIS_TEAM, team=team)
+        self.client.force_login(reader)
+        self.assertNotContains(self.client.get(url), reverse('vault-validate', args=[self.pending.pk]))
+
+    def test_detail_shows_who_validated_and_when(self):
+        from .validation import mark_valid
+        mark_valid(self.pending, self.user)
+        html = self.client.get(reverse('vault-detail', args=[self.pending.pk])).content.decode()
+        self.assertIn('by ope_test on', html)
+        self.assertNotIn('Pending review', html)
+
+    def test_credential_valid_from_the_start_shows_no_validation_line(self):
+        html = self.client.get(reverse('vault-detail', args=[self.valid.pk])).content.decode()
+        self.assertNotIn('Validated', html)
+        self.assertNotIn('Pending review', html)
+
+
+class TagEarlierImportCommandTests(TestCase):
+    """manage.py vault_tag_import: source tags on an import made before they existed (v6.7.1)."""
+
+    def setUp(self):
+        from .models import ImportSource
+        self.user = User.objects.create_user('ope_test', password='x')
+        self.source = ImportSource.objects.create(
+            user=self.user, label='Servicios-IT.kdbx', file_name='Servicios-IT.kdbx', file_hash='a' * 64,
+        )
+        from .models import CredentialOrigin
+        self.created = make_credential(self.user, name='created-by-import')
+        CredentialOrigin.objects.create(credential=self.created, source=self.source, fingerprint='f1')
+        # A credential that existed before the import and was only matched by it.
+        self.matched = make_credential(self.user, name='made-by-hand')
+        older = ImportSource.objects.create(user=self.user, label='old', file_name='old.kdbx', file_hash='b' * 64)
+        CredentialOrigin.objects.create(credential=self.matched, source=older, fingerprint='f2')
+        CredentialOrigin.objects.create(credential=self.matched, source=self.source, fingerprint='f2')
+
+    def _run(self, *extra):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command('vault_tag_import', '--user', 'ope_test', '--file-name', 'Servicios-IT.kdbx',
+                     '--tags', 'Keepass', 'dantep', 'Servicios-IT', *extra, stdout=out)
+        return out.getvalue()
+
+    def test_dry_run_changes_nothing_and_reports_the_counts(self):
+        output = self._run()
+        self.assertIn('Dry run', output)
+        self.assertIn('Credentials it created (will get 3 tag(s)): 1', output)
+        self.assertIn('Credentials it only matched (left untouched): 1', output)
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.source_tags, [])
+        self.assertEqual(self.created.tags.count(), 0)
+
+    def test_apply_tags_the_import_and_only_the_credentials_it_created(self):
+        self._run('--apply')
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.source_tags, ['Keepass', 'dantep', 'Servicios-IT'])
+        self.assertEqual(self.source.label, 'Keepass, dantep, Servicios-IT')
+        self.assertEqual(
+            sorted(self.created.tags.values_list('name', flat=True)),
+            ['vault_import:Keepass', 'vault_import:Servicios-IT', 'vault_import:dantep'],
+        )
+        self.assertEqual(self.matched.tags.count(), 0)
+
+    def test_running_it_twice_does_not_duplicate_anything(self):
+        self._run('--apply')
+        self._run('--apply')
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.source_tags, ['Keepass', 'dantep', 'Servicios-IT'])
+        self.assertEqual(self.created.tags.count(), 3)
+
+    def test_unknown_file_is_an_error_and_nothing_changes(self):
+        from io import StringIO
+        from django.core.management import CommandError, call_command
+        with self.assertRaises(CommandError):
+            call_command('vault_tag_import', '--user', 'ope_test', '--file-name', 'nope.kdbx', '--tags', 'x',
+                         stdout=StringIO())

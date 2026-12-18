@@ -90,6 +90,9 @@ def credential_list(request):
         credentials = credentials.filter(**SCORE_FILTERS[score_filter]())
     else:
         score_filter = ''
+    review_filter = 'pending' if request.GET.get('review') == 'pending' else ''
+    if review_filter:
+        credentials = credentials.filter(review_state=Credential.REVIEW_PENDING)
     if container_filter == 'none':
         credentials = credentials.filter(container__isnull=True)
     elif container_filter and ObjectId.is_valid(container_filter):  # old numeric ids in bookmarks are ignored
@@ -211,6 +214,8 @@ def credential_list(request):
         'q': q,
         'container_filter': container_filter,
         'score_filter': score_filter,
+        'review_filter': review_filter,
+        'pending_review': _visible_credentials(request.user).filter(review_state=Credential.REVIEW_PENDING).count(),
         'personal_containers': personal_containers,
         'shared_by_team': shared_by_team,
         'personal_count': personal_count,
@@ -471,79 +476,124 @@ def _parse_upload(uploaded, password):
     return None, None
 
 
+def _import_form_context(request, picked, error=None):
+    from .tags import source_tag_choices
+    return {'error': error, 'picked': picked, 'choices': source_tag_choices()}
+
+
 @login_required
 def import_credentials(request):
-    error = None
-    label = request.POST.get('label')
-    if request.method == 'POST':
-        uploaded = request.FILES.get('file')
-        if not uploaded:
-            error = 'Please select a file.'
-        elif label is not None and not label.strip():
-            error = 'Source label is required.'
-        else:
-            label = (label or uploaded.name).strip()[:200]
-            try:
-                import hashlib
-                from .models import ImportSource
-                from .origins import classify
-                digest = hashlib.sha256()
-                for chunk in uploaded.chunks():
-                    digest.update(chunk)
-                uploaded.seek(0)
-                entries, source_tag = _parse_upload(uploaded, request.POST.get('password', ''))
-                if entries is None:
-                    error = 'Unsupported file type. Use .kdbx or .xml.'
-                else:
-                    file_hash = digest.hexdigest()
-                    for e in entries:
-                        e['source_tag'] = source_tag
-                    _stash_import(request, {
-                        'label': label, 'file_name': uploaded.name, 'file_hash': file_hash, 'entries': entries,
-                    })
-                    cache = {}
-                    rows = []
-                    for e in entries:
-                        result = classify(request.user, e, cache)
-                        rows.append({**e, 'basis': MATCH_LABELS[result['basis']], 'outcome': result['outcome']})
-                    return render(request, 'vault/import_preview.html', {
-                        'entries': rows,
-                        'label': label,
-                        'file_name': uploaded.name,
-                        'source_tag': source_tag,
-                        'new_count': sum(1 for r in rows if r['outcome'] == 'new'),
-                        'identical_count': sum(1 for r in rows if r['outcome'] == 'identical'),
-                        'differing_count': sum(1 for r in rows if r['outcome'] == 'differing'),
-                        'already_imported': ImportSource.objects.filter(user=request.user, file_hash=file_hash).exists(),
-                    })
-            except Exception as exc:
-                error = f'Failed to parse file: {exc}'
+    import hashlib
+    from .models import ImportSource
+    from .origins import OUTCOME_DIFFERING, OUTCOME_IDENTICAL, OUTCOME_NEW, classify
+    from .tags import SourceTagError, clean_source_tag_names, bare_name
 
-    return render(request, 'vault/import_form.html', {'error': error, 'label': label or ''})
+    picked = [n.strip() for n in request.POST.getlist('source_tags') if n.strip()]
+    if request.method != 'POST':
+        return render(request, 'vault/import_form.html', _import_form_context(request, picked))
+
+    uploaded = request.FILES.get('file')
+    error = None
+    tag_names = []
+    if not uploaded:
+        error = 'Please select a file.'
+    else:
+        try:
+            tag_names = clean_source_tag_names(picked)
+        except SourceTagError as exc:
+            error = str(exc)
+    if error:
+        return render(request, 'vault/import_form.html', _import_form_context(request, picked, error))
+
+    digest = hashlib.sha256()
+    for chunk in uploaded.chunks():
+        digest.update(chunk)
+    uploaded.seek(0)
+    file_hash = digest.hexdigest()
+
+    # Same content as an earlier import: refuse before parsing, so no master password is needed either.
+    earlier = ImportSource.objects.filter(user=request.user, file_hash=file_hash).first()
+    if earlier:
+        shown = ', '.join(earlier.source_tags) if earlier.source_tags else earlier.label
+        error = (f'This file was already imported on {earlier.imported_at:%Y-%m-%d %H:%M} as {shown} '
+                 f'({earlier.file_name}). Nothing was parsed.')
+        return render(request, 'vault/import_form.html', _import_form_context(request, picked, error))
+    same_name = ImportSource.objects.filter(user=request.user, file_name=uploaded.name).first()
+    name_note = (f'A file named {uploaded.name} was imported before ({same_name.imported_at:%Y-%m-%d}). '
+                 f'This one has different content.') if same_name else ''
+
+    try:
+        entries, parser_tag = _parse_upload(uploaded, request.POST.get('password', ''))
+    except Exception as exc:
+        return render(request, 'vault/import_form.html', _import_form_context(
+            request, picked, f'Failed to parse file: {exc}'))
+    if entries is None:
+        return render(request, 'vault/import_form.html', _import_form_context(
+            request, picked, 'Unsupported file type. Use .kdbx or .xml.'))
+
+    bare = [bare_name(n) for n in tag_names]
+    for e in entries:
+        e['source_tag'] = parser_tag
+    _stash_import(request, {
+        'source_tags': bare, 'file_name': uploaded.name, 'file_hash': file_hash,
+        'file_format': 'kdbx' if parser_tag == 'keepass' else 'xml', 'file_size': uploaded.size,
+        'entries': entries,
+    })
+    cache = {}
+    rows = []
+    for e in entries:
+        result = classify(request.user, e, cache)
+        rows.append({**e, 'basis': MATCH_LABELS[result['basis']], 'outcome': result['outcome']})
+    return render(request, 'vault/import_preview.html', {
+        'entries': rows,
+        'source_tags': bare,
+        'file_name': uploaded.name,
+        'file_format': 'kdbx' if parser_tag == 'keepass' else 'xml',
+        'file_size': uploaded.size,
+        'name_note': name_note,
+        'new_count': sum(1 for r in rows if r['outcome'] == OUTCOME_NEW),
+        'identical_count': sum(1 for r in rows if r['outcome'] == OUTCOME_IDENTICAL),
+        'differing_count': sum(1 for r in rows if r['outcome'] == OUTCOME_DIFFERING),
+    })
 
 
 @login_required
 @require_POST
 def import_confirm(request):
     from django.contrib import messages
+    from django.db import transaction
     payload = _pop_import(request)
     if not payload:
         return redirect('vault-import')
 
     from .models import ImportSource
     from .origins import apply_import
+    from .tags import source_tag_name
     if ImportSource.objects.filter(user=request.user, file_hash=payload['file_hash']).exists():
         messages.info(request, 'This file was already imported, so nothing was added.')
         return redirect('vault-list')
 
-    source = ImportSource.objects.create(
-        user=request.user, label=payload['label'], file_name=payload['file_name'], file_hash=payload['file_hash'],
-    )
-    counts = apply_import(request.user, source, payload['entries'])
+    bare = list(payload.get('source_tags') or [])
+    full_names = [source_tag_name(n) for n in bare]
+    entries = payload['entries']
+    for e in entries:
+        e['tags'] = list(dict.fromkeys(list(e.get('tags') or []) + full_names))
+
+    with transaction.atomic():
+        source = ImportSource.objects.create(
+            user=request.user, label=', '.join(bare)[:200], file_name=payload['file_name'],
+            file_hash=payload['file_hash'], source_tags=bare, file_format=payload.get('file_format', ''),
+            file_size=payload.get('file_size', 0), entry_count=len(entries),
+        )
+        counts = apply_import(request.user, source, entries)
+        source.new_count = counts['new']
+        source.identical_count = counts['identical']
+        source.review_count = counts['differing']
+        source.save(update_fields=['new_count', 'identical_count', 'review_count'])
     messages.success(
         request,
-        f"Imported from {source.label}: {counts['new']} new, {counts['identical']} identical, "
-        f"{counts['differing']} to review.",
+        f"Imported from {source.label}: {counts['new']} new (pending review), {counts['identical']} identical "
+        f"(existing credentials confirmed), {counts['differing']} to review.",
     )
     return redirect('vault-list')
 
@@ -670,6 +720,49 @@ def credential_move(request):
             move_credential(credential, request.user, destination)
             moved += 1
     messages.success(request, f"Moved {moved} credential{'s' if moved != 1 else ''}.")
+    if skipped:
+        messages.warning(request, 'Skipped: ' + ', '.join(skipped))
+    return redirect(back)
+
+
+@login_required
+@require_POST
+def credential_validate(request, pk):
+    """Mark one pending credential valid."""
+    from django.contrib import messages
+    from django.utils.http import url_has_allowed_host_and_scheme
+    from .validation import mark_valid
+    credential = get_object_or_404(Credential, pk=pk, is_deleted=False)
+    if not _can_access(request.user, credential):
+        raise PermissionDenied
+    if not _can_edit(request.user, credential):
+        raise PermissionDenied
+    target = request.POST.get('next', '')
+    back = target if target and url_has_allowed_host_and_scheme(target, {request.get_host()}) else reverse(
+        'vault-detail', args=[credential.pk])
+    if mark_valid(credential, request.user):
+        messages.success(request, f'{credential.name} marked valid.')
+    else:
+        messages.info(request, f'{credential.name} is already valid.')
+    return redirect(back)
+
+
+@login_required
+@require_POST
+def credentials_validate(request):
+    """Mark the selected credentials valid; credentials the user cannot edit are skipped and reported."""
+    from django.contrib import messages
+    from django.utils.http import url_has_allowed_host_and_scheme
+    from .validation import mark_valid_many
+    target = request.POST.get('next', '')
+    back = target if target and url_has_allowed_host_and_scheme(target, {request.get_host()}) else reverse('vault-list')
+    ids = [i for i in request.POST.getlist('ids') if ObjectId.is_valid(i)]
+    credentials = list(_visible_credentials(request.user).filter(pk__in=ids))
+    if not credentials:
+        messages.error(request, 'Select at least one credential to mark valid.')
+        return redirect(back)
+    done, skipped = mark_valid_many(credentials, request.user, _can_edit)
+    messages.success(request, f"Marked {done} credential{'s' if done != 1 else ''} valid.")
     if skipped:
         messages.warning(request, 'Skipped: ' + ', '.join(skipped))
     return redirect(back)

@@ -1,0 +1,2 @@
+{# Marker for a credential nobody has confirmed yet. Usage: {% include 'vault/_review_icon.html' with state=c.review_state %} #}
+{% if state == 'pending' %}<i class="bi bi-patch-question-fill" style="color:#b58100" title="Pending review" aria-label="Pending review"></i>{% endif %}
