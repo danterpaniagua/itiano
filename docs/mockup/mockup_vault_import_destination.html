@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup - Vault import: Destination container (v6.7.2)</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+  body { background: #f4f5f7; }
+  .mock-note { font-size: .8rem; color: #6c757d; }
+  .screen { display: none; } .screen.active { display: block; }
+  .frame { background: #fff; border: 1px solid #dee2e6; border-radius: .5rem; padding: 1rem; margin: 0 auto; transition: max-width .2s; }
+  .frame.mobile { max-width: 380px; }
+  .path { font-family: monospace; }
+  .dest-opt { border: 1px solid #dee2e6; border-radius: .4rem; padding: .5rem .75rem; }
+  .dest-opt.sel { border-color: #0d6efd; background: #eef4ff; }
+  .tree { font-family: monospace; font-size: .85rem; line-height: 1.5; }
+  .tree .new { color: #146c43; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="container py-3" style="max-width: 980px;">
+
+  <div class="alert alert-secondary py-2 mock-note">
+    <strong>Mockup, fake data.</strong> v6.7.2: choose where an import's new credentials go. Type a file name in the
+    first screen to see the sanitized default. Nothing is wired to the app. Local file only.
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+    <div class="btn-group btn-group-sm flex-wrap" id="tabs">
+      <button class="btn btn-outline-primary active" data-screen="form">1. Import page</button>
+      <button class="btn btn-outline-primary" data-screen="preview">2. Preview</button>
+      <button class="btn btn-outline-primary" data-screen="result">3. After confirm</button>
+      <button class="btn btn-outline-primary" data-screen="errors">4. Errors</button>
+    </div>
+    <div class="form-check form-switch ms-auto mb-0">
+      <input class="form-check-input" type="checkbox" id="mobileToggle">
+      <label class="form-check-label small" for="mobileToggle">Mobile width</label>
+    </div>
+  </div>
+
+  <div class="frame" id="frame">
+
+    <!-- 1. Import page -->
+    <div class="screen active" id="screen-form">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <h1 class="h5 mb-0 me-auto">Import from KeePass</h1>
+        <a href="#" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back</a>
+      </div>
+      <div class="row"><div class="col-12 col-md-8 col-lg-6">
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">File</label>
+          <input type="text" id="fileName" class="form-control" value="Servidores Azure-SF.kdbx" aria-label="File name (mock: type here)">
+          <div class="form-text">Mock: this box stands in for the file chooser. Try <em>Claves (2026) #final!.xml</em>, <em>Contraseñas Producción.kdbx</em> or <em>!!!.xml</em>.</div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Source Tag <span class="text-danger">*</span></label>
+          <div class="d-flex flex-wrap gap-1 mb-1">
+            <span class="badge rounded-pill text-bg-primary">Keepass</span>
+            <span class="badge rounded-pill text-bg-primary">dantep</span>
+            <span class="badge rounded-pill text-bg-success">ServidoresAzure-SF (new)</span>
+          </div>
+          <div class="form-text">Unchanged from v6.7.1.</div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Destination</label>
+          <div class="d-grid gap-2" id="destOptions">
+            <label class="dest-opt sel" data-dest="default">
+              <input type="radio" name="dest" class="form-check-input me-2" checked>
+              <span class="fw-semibold">Default:</span> <span class="path" id="defaultPath">imports/Servidores-Azure-SF</span>
+              <div class="small text-muted ms-4" id="defaultNote">Will be created (you have no <span class="path">imports</span> container yet).</div>
+            </label>
+            <label class="dest-opt" data-dest="existing">
+              <input type="radio" name="dest" class="form-check-input me-2">
+              <span class="fw-semibold">A container I can write to</span>
+              <select class="form-select form-select-sm mt-2" id="existingSel">
+                <option>Databases</option>
+                <option>Databases / Archive</option>
+                <option>Team Ops / Servers</option>
+              </select>
+            </label>
+            <label class="dest-opt" data-dest="none">
+              <input type="radio" name="dest" class="form-check-input me-2">
+              <span class="fw-semibold">Personal</span> <span class="text-muted">(no container)</span>
+            </label>
+          </div>
+          <div class="form-text">
+            Only credentials this import creates go there (new entries and differing versions).
+            Credentials you already have are never moved or edited.
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Master Password <span class="text-muted fw-normal small">(required for .kdbx)</span></label>
+          <input type="password" class="form-control" value="••••••••" autocomplete="off">
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary" id="goPreview">Preview Import</button>
+          <a href="#" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 2. Preview -->
+    <div class="screen" id="screen-preview">
+      <h1 class="h5 mb-3">Import Preview</h1>
+      <div class="alert alert-info">
+        Source tags: <span class="badge rounded-pill text-bg-primary">Keepass</span>
+        <span class="badge rounded-pill text-bg-primary">dantep</span>
+        <span class="badge rounded-pill text-bg-primary">ServidoresAzure-SF</span>
+        <span class="text-muted">· <span id="pvFile">Servidores Azure-SF.kdbx</span> (kdbx, 82 KB, 212 entries)</span><br>
+        <strong>150</strong> new, <strong>40</strong> identical (confirm their existing credentials), <strong>22</strong> differing (sent to duplicate review).
+      </div>
+      <div class="alert alert-light border d-flex flex-wrap gap-2 align-items-center" id="pvDest"></div>
+      <div class="count-box mb-3">
+        <div class="small text-muted mb-1">Where it will end up</div>
+        <div class="tree" id="pvTree"></div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary">Confirm Import (212)</button>
+        <a href="#" class="btn btn-outline-secondary">Cancel</a>
+      </div>
+      <p class="mock-note mt-2 mb-0">Only the 150 new entries and the 22 new candidates move (172 credentials). The 40 identical ones stay where they are.</p>
+    </div>
+
+    <!-- 3. After confirm -->
+    <div class="screen" id="screen-result">
+      <h1 class="h5 mb-3">Vault list after confirm</h1>
+      <div class="alert alert-success py-2">
+        Imported from ServidoresAzure-SF: 150 new, 40 identical, 22 to review.
+        Moved 172 credentials to <span class="path">imports/Servidores-Azure-SF</span>.
+      </div>
+      <div class="alert alert-warning py-2">
+        Skipped: legacy-vpn (could not be moved, left in Personal)
+      </div>
+      <div class="row g-3">
+        <div class="col-12 col-md-4">
+          <div class="count-box">
+            <div class="fw-semibold mb-1">Sidebar</div>
+            <div class="tree">
+              <i class="bi bi-folder2-open"></i> Personal<br>
+              &nbsp;&nbsp;<i class="bi bi-folder2-open"></i> Databases<br>
+              &nbsp;&nbsp;<i class="bi bi-folder2-open new"></i> <span class="new">imports</span><br>
+              &nbsp;&nbsp;&nbsp;&nbsp;<i class="bi bi-folder2-open new"></i> <span class="new">Servidores-Azure-SF (172)</span>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-md-8">
+          <div class="count-box">
+            <div class="fw-semibold mb-1">Import record</div>
+            <table class="table table-sm mb-0">
+              <tr><td class="text-muted">source_tags</td><td>Keepass, dantep, ServidoresAzure-SF</td></tr>
+              <tr><td class="text-muted">destination</td><td class="path">imports/Servidores-Azure-SF</td></tr>
+              <tr><td class="text-muted">new / identical / review</td><td>150 / 40 / 22</td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Errors -->
+    <div class="screen" id="screen-errors">
+      <h1 class="h5 mb-3">Error states</h1>
+      <div class="alert alert-danger">You cannot write to that container. Choose another destination.</div>
+      <div class="alert alert-danger">The destination is no longer available (your access to <span class="path">Team Ops / Servers</span> changed). Nothing was imported. Start the import again.</div>
+      <div class="alert alert-warning">Skipped: legacy-vpn (could not be moved, left in Personal)</div>
+      <p class="mock-note mb-0">The first is shown on the import page, the second on confirm, the third after a partly failed move.</p>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  function sanitize(fileName) {
+    var name = fileName.replace(/\.[^.\/\\]*$/, '');                 // drop the last extension
+    name = name.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
+    name = name.slice(0, 200);
+    return name || 'import';
+  }
+  function currentChoice() {
+    var sel = document.querySelector('#destOptions .dest-opt.sel');
+    return sel ? sel.dataset.dest : 'default';
+  }
+  function refresh() {
+    var fn = document.getElementById('fileName').value;
+    document.getElementById('defaultPath').textContent = 'imports/' + sanitize(fn);
+    document.getElementById('pvFile').textContent = fn;
+  }
+  function renderPreview() {
+    var choice = currentChoice();
+    var box = document.getElementById('pvDest'), tree = document.getElementById('pvTree');
+    var path = 'imports/' + sanitize(document.getElementById('fileName').value);
+    if (choice === 'default') {
+      box.innerHTML = '<span class="fw-semibold">Destination:</span> <span class="path">' + path + '</span> <span class="badge text-bg-success">will be created</span> <span class="small text-muted">(also the parent <span class="path">imports</span>)</span>';
+      var parts = path.split('/');
+      tree.innerHTML = 'Personal<br>&nbsp;&nbsp;Databases<br>&nbsp;&nbsp;<span class="new">+ ' + parts[0] + '</span><br>&nbsp;&nbsp;&nbsp;&nbsp;<span class="new">+ ' + parts[1] + '</span> &larr; 172 credentials';
+    } else if (choice === 'existing') {
+      var name = document.getElementById('existingSel').value;
+      box.innerHTML = '<span class="fw-semibold">Destination:</span> <span class="path">' + name + '</span> <span class="badge text-bg-secondary">existing</span>';
+      tree.innerHTML = 'Personal<br>&nbsp;&nbsp;' + name + ' &larr; 172 credentials';
+    } else {
+      box.innerHTML = '<span class="fw-semibold">Destination:</span> Personal <span class="badge text-bg-secondary">no container, nothing moved</span>';
+      tree.innerHTML = 'Personal &larr; 172 credentials stay here';
+    }
+  }
+  document.getElementById('fileName').oninput = refresh;
+  document.querySelectorAll('#destOptions .dest-opt').forEach(function (el) {
+    el.onclick = function () {
+      document.querySelectorAll('#destOptions .dest-opt').forEach(function (o) { o.classList.toggle('sel', o === el); o.querySelector('input').checked = (o === el); });
+    };
+  });
+  function show(name) {
+    document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('active', s.id === 'screen-' + name); });
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.screen === name); });
+    if (name === 'preview') renderPreview();
+  }
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { show(b.dataset.screen); }; });
+  document.getElementById('goPreview').onclick = function () { show('preview'); };
+  document.getElementById('mobileToggle').onchange = function () { document.getElementById('frame').classList.toggle('mobile', this.checked); };
+  refresh();
+</script>
+</body>
+</html>
