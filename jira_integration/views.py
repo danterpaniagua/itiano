@@ -16,6 +16,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
 from .models import JiraEvent, JiraTicket
+from .rank import rank_from_fields
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +131,17 @@ def webhook(request):
         if not existing_status:
             defaults['status'] = snapshot_status[:100]
 
+    # The Rank (board order) travels in every event's issue snapshot. Keep the newest one on the ticket;
+    # an older event delivered late must not roll it back.
+    received_at = _parse_webhook_timestamp(payload)
+    event_rank = rank_from_fields(fields)
+    if event_rank:
+        stored_rank, stored_at = JiraTicket.objects.filter(issue_key=issue_key).values_list(
+            'rank', 'rank_updated_at').first() or ('', None)
+        if event_rank != stored_rank and (stored_at is None or received_at >= stored_at):
+            defaults['rank'] = event_rank[:100]
+            defaults['rank_updated_at'] = received_at
+
     ticket, created = JiraTicket.objects.update_or_create(
         issue_key=issue_key,
         defaults=defaults,
@@ -142,7 +154,7 @@ def webhook(request):
         event_type=event_type,
         summary=summary,
         payload=payload,
-        received_at=_parse_webhook_timestamp(payload),
+        received_at=received_at,
     )
 
     logger.info(

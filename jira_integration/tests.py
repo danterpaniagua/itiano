@@ -653,3 +653,179 @@ class JiraReconcileWatermarkLookbackTests(TestCase):
         watermark = Command()._get_watermark()
         expected = timezone.now() - timedelta(hours=DEFAULT_LOOKBACK_HOURS)
         self.assertAlmostEqual(watermark.timestamp(), expected.timestamp(), delta=5)
+
+
+RANK_FIELD = 'customfield_10019'
+
+
+def _rank_payload(rank, timestamp, key='PROJ-1'):
+    fields = dict(SAMPLE_PAYLOAD['issue']['fields'])
+    if rank is not None:
+        fields[RANK_FIELD] = rank
+    return {
+        'webhookEvent': 'jira:issue_updated', 'timestamp': timestamp,
+        'issue': {'key': key, 'fields': fields},
+    }
+
+
+class WebhookRankTests(TestCase):
+    """The Jira Rank carried by each event is kept on the ticket (v6.7.0)."""
+
+    def setUp(self):
+        self.client = Client()
+        self.url = reverse('jira-webhook')
+
+    def _post(self, payload):
+        with self.settings(JIRA_WEBHOOK_SECRET=''):
+            return self.client.post(self.url, data=json.dumps(payload).encode(), content_type='application/json')
+
+    def test_event_with_a_rank_stores_it_on_the_ticket(self):
+        self._post(_rank_payload('0|i0002v:', 1798758000000))
+        ticket = JiraTicket.objects.get(issue_key='PROJ-1')
+        self.assertEqual(ticket.rank, '0|i0002v:')
+        self.assertEqual(ticket.rank_updated_at, parse_datetime('2026-12-31T23:00:00+00:00'))
+
+    def test_event_without_a_rank_keeps_the_stored_one(self):
+        self._post(_rank_payload('0|i0002v:', 1798758000000))
+        self._post(_rank_payload(None, 1798758060000))
+        self.assertEqual(JiraTicket.objects.get(issue_key='PROJ-1').rank, '0|i0002v:')
+
+    def test_same_rank_does_not_move_the_recorded_time(self):
+        self._post(_rank_payload('0|i0002v:', 1798758000000))
+        self._post(_rank_payload('0|i0002v:', 1798758600000))
+        ticket = JiraTicket.objects.get(issue_key='PROJ-1')
+        self.assertEqual(ticket.rank_updated_at, parse_datetime('2026-12-31T23:00:00+00:00'))
+
+    def test_a_new_rank_replaces_the_old_one(self):
+        self._post(_rank_payload('0|i0002v:', 1798758000000))
+        self._post(_rank_payload('0|i0001a:', 1798758600000))
+        self.assertEqual(JiraTicket.objects.get(issue_key='PROJ-1').rank, '0|i0001a:')
+
+    def test_an_older_event_delivered_late_does_not_roll_the_rank_back(self):
+        self._post(_rank_payload('0|i0001a:', 1798758600000))
+        self._post(_rank_payload('0|i0002v:', 1798758000000))   # older timestamp, arrives later
+        self.assertEqual(JiraTicket.objects.get(issue_key='PROJ-1').rank, '0|i0001a:')
+
+    def test_the_event_payload_is_stored_untouched(self):
+        self._post(_rank_payload('0|i0002v:', 1798758000000))
+        self.assertEqual(JiraEvent.objects.get().payload['issue']['fields'][RANK_FIELD], '0|i0002v:')
+
+    def test_a_configured_field_id_is_the_one_read(self):
+        AppSetting.objects.update_or_create(key='jira_rank_field', defaults={'value': 'customfield_20001'})
+        payload = _rank_payload('0|i0002v:', 1798758000000)
+        payload['issue']['fields']['customfield_20001'] = '0|other:'
+        self._post(payload)
+        self.assertEqual(JiraTicket.objects.get(issue_key='PROJ-1').rank, '0|other:')
+
+
+class ReconcileRankTests(TestCase):
+    def _run(self, issue_response, *args):
+        search_response = {'issues': [{'key': 'PROJ-1'}], 'total': 1}
+        changelog_response = {'values': [], 'total': 0}
+        with self.settings(**JIRA_SETTINGS), patch('requests.Session.get', _mock_get(
+                search_response, changelog_response, issue_response=issue_response)):
+            call_command('jira_reconcile', *args)
+
+    def test_a_differing_live_rank_is_stored_effective_now(self):
+        JiraTicket.objects.create(issue_key='PROJ-1', title='Bug', status='Open', rank='0|old:')
+        self._run({'fields': {'summary': 'Bug', RANK_FIELD: '0|new:'}})
+        ticket = JiraTicket.objects.get(issue_key='PROJ-1')
+        self.assertEqual(ticket.rank, '0|new:')
+        self.assertLess(timezone.now() - ticket.rank_updated_at, timedelta(minutes=1))
+
+    def test_an_equal_rank_is_left_alone(self):
+        before = parse_datetime('2026-10-01T10:00:00+00:00')
+        JiraTicket.objects.create(issue_key='PROJ-1', title='Bug', status='Open', rank='0|same:', rank_updated_at=before)
+        self._run({'fields': {'summary': 'Bug', RANK_FIELD: '0|same:'}})
+        self.assertEqual(JiraTicket.objects.get(issue_key='PROJ-1').rank_updated_at, before)
+
+    def test_a_ticket_created_by_last_mode_gets_its_rank(self):
+        AppSetting.objects.update_or_create(key='jira_reconcile_projects', defaults={'value': 'PROJ'})
+        self._run({'fields': {'summary': 'Bug', 'status': {'name': 'Open'}, RANK_FIELD: '0|made:'}}, 'last', '1')
+        self.assertEqual(JiraTicket.objects.get(issue_key='PROJ-1').rank, '0|made:')
+
+    def test_the_rank_field_is_requested_from_jira(self):
+        JiraTicket.objects.create(issue_key='PROJ-1', title='Bug', status='Open')
+        seen = []
+
+        def fake_get(self, url, params=None, timeout=None):
+            if url.endswith('/search/jql'):
+                return FakeResponse({'issues': [{'key': 'PROJ-1'}], 'total': 1})
+            if url.endswith('/changelog'):
+                return FakeResponse({'values': [], 'total': 0})
+            if url.endswith('/comment'):
+                return FakeResponse({'comments': [], 'total': 0})
+            seen.append(params)
+            return FakeResponse({'fields': {'summary': 'Bug'}})
+
+        with self.settings(**JIRA_SETTINGS), patch('requests.Session.get', fake_get):
+            call_command('jira_reconcile')
+        self.assertIn(RANK_FIELD, seen[0]['fields'])
+
+
+class RankSettingsTests(TestCase):
+    def setUp(self):
+        self.staff = User.objects.create_user('staff_test', password='x', is_staff=True)
+        self.user = User.objects.create_user('ope_test', password='x')
+        self.url = reverse('settings-jira')
+
+    def _post(self, field='customfield_10019', cutover='2026-12-20'):
+        return self.client.post(self.url, {
+            'rank_settings_form': '1', 'jira_rank_field': field, 'jira_rank_cutover': cutover,
+        })
+
+    def test_defaults_and_fallbacks(self):
+        from . import rank
+        AppSetting.objects.filter(key__in=['jira_rank_field', 'jira_rank_cutover']).delete()
+        self.assertEqual(rank.rank_field(), 'customfield_10019')
+        self.assertIsNone(rank.cutover_date())
+        AppSetting.objects.create(key='jira_rank_field', value='not-a-field')
+        AppSetting.objects.create(key='jira_rank_cutover', value='31/12/2026')
+        self.assertEqual(rank.rank_field(), 'customfield_10019')
+        self.assertIsNone(rank.cutover_date())
+
+    def test_staff_saves_both_settings(self):
+        from . import rank
+        self.client.force_login(self.staff)
+        self._post(field='customfield_20001', cutover='2026-12-20')
+        self.assertEqual(rank.rank_field(), 'customfield_20001')
+        self.assertEqual(rank.cutover_date().isoformat(), '2026-12-20')
+
+    def test_invalid_values_are_rejected_and_nothing_changes(self):
+        from . import rank
+        self.client.force_login(self.staff)
+        self._post(field='customfield_20001', cutover='2026-12-20')
+        self._post(field='customfield_abc', cutover='2026-12-21')
+        self._post(field='customfield_30000', cutover='not-a-date')
+        self.assertEqual(rank.rank_field(), 'customfield_20001')
+        self.assertEqual(rank.cutover_date().isoformat(), '2026-12-20')
+
+    def test_non_staff_cannot_change_them(self):
+        from . import rank
+        self.client.force_login(self.user)
+        self.assertEqual(self._post(field='customfield_20001').status_code, 403)
+        self.assertEqual(rank.rank_field(), 'customfield_10019')
+
+    def test_the_page_shows_the_current_values(self):
+        self.client.force_login(self.staff)
+        self._post(field='customfield_20001', cutover='2026-12-20')
+        html = self.client.get(self.url).content.decode()
+        self.assertIn('value="customfield_20001"', html)
+        self.assertIn('value="2026-12-20"', html)
+
+    def test_the_cutover_migration_keeps_a_value_staff_already_set(self):
+        import importlib
+        from django.apps import apps
+        migration = importlib.import_module('jira_integration.migrations.0004_set_rank_cutover')
+        AppSetting.objects.update_or_create(key='jira_rank_cutover', defaults={'value': '2026-11-11'})
+        migration.set_cutover(apps, None)
+        self.assertEqual(AppSetting.objects.get(key='jira_rank_cutover').value, '2026-11-11')
+
+    def test_the_cutover_migration_sets_today_when_absent(self):
+        import datetime
+        import importlib
+        from django.apps import apps
+        migration = importlib.import_module('jira_integration.migrations.0004_set_rank_cutover')
+        AppSetting.objects.filter(key='jira_rank_cutover').delete()
+        migration.set_cutover(apps, None)
+        self.assertEqual(AppSetting.objects.get(key='jira_rank_cutover').value, datetime.date.today().isoformat())

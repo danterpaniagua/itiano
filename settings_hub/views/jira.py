@@ -6,6 +6,7 @@ from core.models import Team
 from ..models import get_app_setting, AppSetting, JiraStatusConfig
 from bson import ObjectId
 from .common import StaffRequiredMixin
+from jira_integration import rank
 
 
 class JiraSettingsView(StaffRequiredMixin, View):
@@ -23,6 +24,8 @@ class JiraSettingsView(StaffRequiredMixin, View):
             'jira_reconcile_notify_teams': notify_team_ids,
             'jira_reconcile_lookback_hours': get_app_setting('jira_reconcile_lookback_hours', '24'),
             'jira_reconcile_last_count': get_app_setting('jira_reconcile_last_count', '300'),
+            'jira_rank_field': rank.rank_field(),
+            'jira_rank_cutover': (rank.cutover_date().isoformat() if rank.cutover_date() else ''),
             'all_users': User.objects.order_by('username'),
             'all_teams': Team.objects.order_by('name'),
             'jira_statuses': JiraStatusConfig.objects.all(),
@@ -33,6 +36,18 @@ class JiraSettingsView(StaffRequiredMixin, View):
         return render(request, 'settings_hub/jira_settings.html', self._ctx())
 
     def post(self, request):
+        if 'rank_settings_form' in request.POST:
+            field_id = request.POST.get('jira_rank_field', '').strip()
+            cutover = rank.parse_date(request.POST.get('jira_rank_cutover', ''))
+            if not rank.valid_field_id(field_id):
+                messages.error(request, 'The Rank field id must look like customfield_10019.')
+            elif cutover is None:
+                messages.error(request, 'Enter the cut-over as a valid date (YYYY-MM-DD).')
+            else:
+                rank.save_settings(field_id, cutover)
+                messages.success(request, 'Rank order settings saved.')
+            return redirect('settings-jira')
+
         if 'jira_reconcile_projects' in request.POST:
             projects = request.POST.get('jira_reconcile_projects', '').strip()
             AppSetting.objects.update_or_create(

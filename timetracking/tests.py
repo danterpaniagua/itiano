@@ -2225,3 +2225,262 @@ class DateRangePartialCommentTests(TestCase):
         self.assertNotIn('The one custom date-range control', html)
         self.assertNotIn('sits inside', html)
         self.assertIn('name="date_from"', html)
+
+
+# ---------------------------------------------------------------------------
+# Jira Rank decides who owns the In Progress time (v6.7.0)
+# ---------------------------------------------------------------------------
+
+RANK_FIELD = 'customfield_10019'
+
+
+class RankOrderUnitTests(TestCase):
+    """The pure engine: rank timelines and owner choice."""
+
+    def setUp(self):
+        from timetracking import rank_order
+        self.rank_order = rank_order
+        self.cutover = at(1, '00:00', month=9)
+
+    def candidates(self, *specs):
+        """[(start, end, key, id)] from (key, start) pairs; all end at 18:00."""
+        return [(start, at(1, '18:00'), key, number) for number, (key, start) in enumerate(specs)]
+
+    def order(self, timelines, cutover='default'):
+        cutover = self.cutover if cutover == 'default' else cutover
+        return self.rank_order.RankOrder(timelines, cutover)
+
+    def test_lowest_rank_wins_after_the_cutover(self):
+        order = self.order({'A': [(at(1, '08:00'), '0|b:')], 'B': [(at(1, '08:00'), '0|a:')]})
+        owner = order.pick(self.candidates(('A', at(1, '09:00')), ('B', at(1, '10:00'))), at(1, '11:00'))
+        self.assertEqual(owner[2], 'B')
+
+    def test_the_latest_entry_wins_before_the_cutover(self):
+        order = self.order({'A': [(at(1, '08:00'), '0|a:')], 'B': [(at(1, '08:00'), '0|b:')]}, cutover=at(2, '00:00'))
+        owner = order.pick(self.candidates(('A', at(1, '09:00')), ('B', at(1, '10:00'))), at(1, '11:00'))
+        self.assertEqual(owner[2], 'B')
+
+    def test_no_cutover_means_the_old_rule(self):
+        order = self.rank_order.RankOrder({'A': [(at(1, '08:00'), '0|a:')]}, None)
+        self.assertFalse(order.active)
+        owner = order.pick(self.candidates(('A', at(1, '09:00')), ('B', at(1, '10:00'))), at(1, '11:00'))
+        self.assertEqual(owner[2], 'B')
+
+    def test_a_ranked_ticket_beats_an_unranked_one_even_if_older(self):
+        order = self.order({'A': [(at(1, '08:00'), '0|z:')]})
+        owner = order.pick(self.candidates(('A', at(1, '09:00')), ('B', at(1, '10:00'))), at(1, '11:00'))
+        self.assertEqual(owner[2], 'A')
+
+    def test_unranked_tickets_use_the_old_tie_break(self):
+        order = self.order({})
+        owner = order.pick(self.candidates(('A', at(1, '09:00')), ('B', at(1, '10:00'))), at(1, '11:00'))
+        self.assertEqual(owner[2], 'B')
+
+    def test_equal_ranks_fall_back_to_the_old_tie_break(self):
+        order = self.order({'A': [(at(1, '08:00'), '0|a:')], 'B': [(at(1, '08:00'), '0|a:')]})
+        owner = order.pick(self.candidates(('A', at(1, '09:00')), ('B', at(1, '10:00'))), at(1, '11:00'))
+        self.assertEqual(owner[2], 'B')
+
+    def test_the_rank_in_force_is_the_latest_one_at_or_before_the_instant(self):
+        order = self.order({'A': [(at(1, '08:00'), '0|b:'), (at(1, '11:00'), '0|a:')]})
+        self.assertEqual(order.rank_at('A', at(1, '07:00')), '')
+        self.assertEqual(order.rank_at('A', at(1, '10:59')), '0|b:')
+        self.assertEqual(order.rank_at('A', at(1, '11:00')), '0|a:')
+
+    def test_change_instants_only_cover_the_window_the_keys_and_the_cutover(self):
+        order = self.order({
+            'A': [(at(1, '08:00'), '0|b:'), (at(1, '11:00'), '0|a:'), (at(1, '15:00'), '0|c:')],
+            'B': [(at(1, '12:00'), '0|d:')],
+        })
+        self.assertEqual(order.change_instants({'A'}, at(1, '09:00'), at(1, '14:00')), {at(1, '11:00')})
+        self.assertEqual(order.change_instants({'A', 'B'}, at(1, '09:00'), at(1, '14:00')), {at(1, '11:00'), at(1, '12:00')})
+        late = self.order({'A': [(at(1, '11:00'), '0|a:')]}, cutover=at(2, '00:00'))
+        self.assertEqual(late.change_instants({'A'}, at(1, '00:00'), at(3, '00:00')), set())
+
+    def event(self, ticket_id, received_at, **fields):
+        from types import SimpleNamespace
+        return SimpleNamespace(ticket_id=ticket_id, received_at=received_at, payload={'issue': {'fields': fields}})
+
+    def test_timelines_keep_only_changes_and_carry_over_events_without_a_rank(self):
+        events = [
+            self.event(1, at(1, '08:00'), **{RANK_FIELD: '0|b:'}),
+            self.event(1, at(1, '09:00')),                              # no rank in this event
+            self.event(1, at(1, '10:00'), **{RANK_FIELD: '0|b:'}),      # unchanged
+            self.event(1, at(1, '11:00'), **{RANK_FIELD: '0|a:'}),
+        ]
+        timelines = self.rank_order.build_timelines(events, {1: 'A'}, [])
+        self.assertEqual(timelines, {'A': [(at(1, '08:00'), '0|b:'), (at(1, '11:00'), '0|a:')]})
+
+    def test_the_stored_rank_adds_a_last_point_only_when_newer_and_different(self):
+        from types import SimpleNamespace
+        events = [self.event(1, at(1, '08:00'), **{RANK_FIELD: '0|b:'})]
+        newer = SimpleNamespace(issue_key='A', rank='0|a:', rank_updated_at=at(1, '12:00'))
+        older = SimpleNamespace(issue_key='A', rank='0|a:', rank_updated_at=at(1, '07:00'))
+        same = SimpleNamespace(issue_key='A', rank='0|b:', rank_updated_at=at(1, '12:00'))
+        self.assertEqual(self.rank_order.build_timelines(events, {1: 'A'}, [newer])['A'][-1], (at(1, '12:00'), '0|a:'))
+        self.assertEqual(len(self.rank_order.build_timelines(events, {1: 'A'}, [older])['A']), 1)
+        self.assertEqual(len(self.rank_order.build_timelines(events, {1: 'A'}, [same])['A']), 1)
+
+    def test_a_ticket_with_only_a_stored_rank_gets_a_timeline(self):
+        from types import SimpleNamespace
+        ticket = SimpleNamespace(issue_key='A', rank='0|a:', rank_updated_at=at(1, '12:00'))
+        self.assertEqual(self.rank_order.build_timelines([], {}, [ticket]), {'A': [(at(1, '12:00'), '0|a:')]})
+
+
+class RankOrderConsumersTests(TestCase):
+    """The same scenario through the time page, the map and the tag report (Thursday 2026-10-01, UTC, 09:00-18:00).
+
+    A enters In Progress at 09:00 and B at 10:00; A is on top of the Jira board (lower Rank) from 08:00.
+    Old rule: B owns 10:00 onwards. Rank rule: A owns everything, B is paused."""
+
+    def setUp(self):
+        from settings_hub.models import AppSetting, JiraStatusConfig
+        self.AppSetting = AppSetting
+        for name, category in (('In Progress', 'in_progress'), ('Bloqueado', 'blocked'), ('Done', 'done')):
+            JiraStatusConfig.objects.update_or_create(status_name=name, defaults={'category': category})
+        self.user = User.objects.create_user('agent_rank', password='pass')
+        UserProfile.objects.update_or_create(user=self.user, defaults={'jira_account_id': ACCOUNT_ID})
+        WorkSchedule.objects.update_or_create(
+            user=self.user, defaults={'timezone': 'UTC', 'start_time': dt.time(9), 'end_time': dt.time(18)},
+        )
+        self.client.force_login(self.user)
+        self.set_cutover('2026-09-01')
+        self.now = at(1, '12:00')
+
+    def set_cutover(self, value):
+        if value is None:
+            self.AppSetting.objects.filter(key='jira_rank_cutover').delete()
+        else:
+            self.AppSetting.objects.update_or_create(key='jira_rank_cutover', defaults={'value': value})
+
+    def ticket(self, key, entered, rank, parent='', labels=('Smart',)):
+        ticket = JiraTicket.objects.create(
+            issue_key=key, title=key, status='In Progress', parent_key=parent, labels=list(labels),
+            assignee='Agent', assignee_account_id=ACCOUNT_ID,
+        )
+        JiraEvent.objects.create(
+            ticket=ticket, event_type='jira:issue_updated', received_at=entered,
+            payload={'changelog': {'items': [{'field': 'status', 'fromString': 'Open', 'toString': 'In Progress'}]}},
+        )
+        self.rerank(ticket, at(1, '08:00'), rank)
+        return ticket
+
+    def rerank(self, ticket, when, rank):
+        JiraEvent.objects.create(
+            ticket=ticket, event_type='jira:issue_updated', received_at=when,
+            payload={'issue': {'fields': {RANK_FIELD: rank}}},
+        )
+
+    def scenario(self):
+        self.a = self.ticket('GITIN-A', at(1, '09:00'), '0|aaaaaa:')
+        self.b = self.ticket('GITIN-B', at(1, '10:00'), '0|bbbbbb:')
+
+    def page_ip(self, **params):
+        params.setdefault('range', 'custom')
+        params.setdefault('date_from', '2026-10-01')
+        params.setdefault('date_to', '2026-10-01')
+        with mock.patch('django.utils.timezone.now', return_value=self.now):
+            response = self.client.get(reverse('timetracking-current'), params)
+        self.assertEqual(response.status_code, 200)
+        index = response.context['all_statuses'].index('In Progress')
+        shown = {row['ticket'].issue_key: row['cells'][index]['duration'] for row in response.context['pivot_rows']}
+        return response, shown
+
+    def map_secs(self):
+        from collections import defaultdict
+        with mock.patch('django.utils.timezone.now', return_value=self.now):
+            page = self.client.get(reverse('timetracking-map'), {
+                'range': 'custom', 'date_from': '2026-10-01', 'date_to': '2026-10-01',
+            })
+        self.assertEqual(page.status_code, 200)
+        secs = defaultdict(int)
+        for day in page.context['focus_days']:
+            for card in day['cards']:
+                secs[card['key']] += card['secs']
+        return dict(secs)
+
+    def tag_rows(self):
+        with mock.patch('django.utils.timezone.now', return_value=self.now):
+            response = self.client.get(reverse('timetracking-report'), {
+                'range': 'custom', 'date_from': '2026-10-01', 'date_to': '2026-10-01', 'tags': ['Smart'],
+            })
+        self.assertEqual(response.status_code, 200)
+        return {r['key']: r for s in response.context['sections'] for r in s['rows']}
+
+    def test_the_lowest_rank_owns_the_time_on_every_consumer(self):
+        self.scenario()
+        _, shown = self.page_ip()
+        self.assertEqual(shown['GITIN-A'], '3h 0m')
+        self.assertNotEqual(shown.get('GITIN-B'), '2h 0m')
+        self.assertEqual(self.map_secs().get('GITIN-A'), 3 * 3600)
+        self.assertNotIn('GITIN-B', self.map_secs())
+        rows = self.tag_rows()
+        self.assertEqual(rows['GITIN-A']['ip_wh'], 3 * 3600)
+        self.assertEqual(rows['GITIN-B']['ip_wh'], 0)
+        self.assertEqual(rows['GITIN-B']['overlap_wh'], 2 * 3600)
+
+    def test_before_the_cutover_the_latest_entry_still_wins_everywhere(self):
+        self.scenario()
+        self.set_cutover('2026-10-02')
+        _, shown = self.page_ip()
+        self.assertEqual(shown['GITIN-A'], '1h 0m')
+        self.assertEqual(shown['GITIN-B'], '2h 0m')
+        self.assertEqual(self.map_secs(), {'GITIN-A': 3600, 'GITIN-B': 7200})
+        rows = self.tag_rows()
+        self.assertEqual((rows['GITIN-A']['ip_wh'], rows['GITIN-B']['ip_wh']), (3600, 7200))
+
+    def test_no_cutover_setting_means_the_old_rule(self):
+        self.scenario()
+        self.set_cutover(None)
+        _, shown = self.page_ip()
+        self.assertEqual((shown['GITIN-A'], shown['GITIN-B']), ('1h 0m', '2h 0m'))
+
+    def test_no_rank_at_all_gives_the_old_result(self):
+        self.a = JiraTicket.objects.create(issue_key='GITIN-A', title='A', status='In Progress', assignee_account_id=ACCOUNT_ID)
+        self.b = JiraTicket.objects.create(issue_key='GITIN-B', title='B', status='In Progress', assignee_account_id=ACCOUNT_ID)
+        for ticket, entered in ((self.a, at(1, '09:00')), (self.b, at(1, '10:00'))):
+            JiraEvent.objects.create(
+                ticket=ticket, event_type='jira:issue_updated', received_at=entered,
+                payload={'changelog': {'items': [{'field': 'status', 'fromString': 'Open', 'toString': 'In Progress'}]}},
+            )
+        _, shown = self.page_ip()
+        self.assertEqual((shown['GITIN-A'], shown['GITIN-B']), ('1h 0m', '2h 0m'))
+
+    def test_a_rerank_during_the_day_hands_the_time_over_at_that_instant(self):
+        self.scenario()
+        self.rerank(self.b, at(1, '11:00'), '0|000000:')   # B dragged above A at 11:00
+        _, shown = self.page_ip()
+        self.assertEqual(shown['GITIN-A'], '2h 0m')
+        self.assertEqual(shown['GITIN-B'], '1h 0m')
+        self.assertEqual(self.map_secs(), {'GITIN-A': 7200, 'GITIN-B': 3600})
+        rows = self.tag_rows()
+        self.assertEqual((rows['GITIN-A']['ip_wh'], rows['GITIN-B']['ip_wh']), (7200, 3600))
+
+    def test_a_stored_rank_without_events_is_used(self):
+        self.scenario()
+        # Jira rebalanced and reconcile recorded B on top from 11:00, with no event.
+        JiraTicket.objects.filter(pk=self.b.pk).update(rank='0|000000:', rank_updated_at=at(1, '11:00'))
+        _, shown = self.page_ip()
+        self.assertEqual((shown['GITIN-A'], shown['GITIN-B']), ('2h 0m', '1h 0m'))
+
+    def test_a_parent_still_yields_to_its_active_subtask(self):
+        self.a = self.ticket('GITIN-A', at(1, '09:00'), '0|aaaaaa:')                       # parent, top of the board
+        self.c = self.ticket('GITIN-C', at(1, '10:00'), '0|cccccc:', parent='GITIN-A')    # its subtask
+        self.b = self.ticket('GITIN-B', at(1, '10:30'), '0|bbbbbb:')
+        self.now = at(1, '11:00')
+        _, shown = self.page_ip()
+        self.assertEqual(shown['GITIN-A'], '1h 0m')    # 09:00-10:00, then it yields to its subtask
+        self.assertEqual(shown['GITIN-C'], '30m')      # 10:00-10:30, then B ranks above it
+        self.assertEqual(shown['GITIN-B'], '30m')
+
+    def test_overlap_mode_is_unchanged(self):
+        self.scenario()
+        _, shown = self.page_ip(time='overlap')
+        self.assertEqual(shown['GITIN-A'], '3h 0m')
+        self.assertEqual(shown['GITIN-B'], '2h 0m')
+
+    def test_the_time_page_totals_agree_with_the_map(self):
+        self.scenario()
+        response, shown = self.page_ip()
+        report_secs = sum(t['secs'] for t in response.context['status_totals'] if t['status'] == 'In Progress')
+        self.assertEqual(sum(self.map_secs().values()), report_secs)

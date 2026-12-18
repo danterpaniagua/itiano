@@ -12,7 +12,7 @@ from jira_integration.models import JiraEvent, JiraTicket
 from settings_hub.models import get_app_setting, JiraStatusConfig
 
 from .models import ReportProject, TimeEntry, WorkSchedule
-from . import date_range, working_rules
+from . import date_range, rank_order, working_rules
 from .user_context import jira_account_id_of
 from .working_rules import is_working_day
 
@@ -321,8 +321,13 @@ class DailyReportView(LoginRequiredMixin, View):
         # Build raw segments per ticket (single event fetch)
         ticket_segments = {}
         events_by_ticket = {}
-        for event in events_for([t.pk for t in my_tickets], ['changelog__items', 'issue__fields__status__name']):
+        all_events = events_for(
+            [t.pk for t in my_tickets], ['changelog__items', 'issue__fields__status__name', rank_order.event_path()],
+        )
+        for event in all_events:
             events_by_ticket.setdefault(event.ticket_id, []).append(event)
+        # Who owns the time among several In Progress tickets: the Jira Rank from the cut-over on (v6.7.0).
+        rank = rank_order.load(all_events, {t.pk: t.issue_key for t in my_tickets}, my_tickets, user_tz)
         for ticket in my_tickets:
             events = events_by_ticket.get(ticket.pk, [])
             transitions = []
@@ -378,7 +383,9 @@ class DailyReportView(LoginRequiredMixin, View):
                         continue
                     ip_segs.append((seg['entered_at'], seg_end, ticket.issue_key, idx))
             ip_segs.sort()
-            points = sorted({p for s, e, _, _ in ip_segs for p in (s, e)})
+            points = {p for s, e, _, _ in ip_segs for p in (s, e)}
+            points |= rank.change_instants({x[2] for x in ip_segs}, sweep_from, now)   # a re-rank can change the owner
+            points = sorted(points)
             slices = defaultdict(list)
             active = []
             next_seg = 0
@@ -394,7 +401,7 @@ class DailyReportView(LoginRequiredMixin, View):
                     x for x in active
                     if not any(parent_of.get(k) == x[2] for k in active_keys if k != x[2])
                 ] or active
-                owner = max(candidates, key=lambda x: (x[0], x[2]))
+                owner = rank.pick(candidates, a)
                 owned = slices[(owner[2], owner[3])]
                 if owned and owned[-1][1] == a:
                     owned[-1] = (owned[-1][0], b)

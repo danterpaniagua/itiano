@@ -47,6 +47,34 @@
 
         <hr class="my-4">
 
+        {# --- In Progress order (Jira Rank), v6.7.0 --- #}
+        <h6 class="fw-semibold mb-3" id="jira-rank-order">In Progress order (Jira Rank)</h6>
+
+        <form method="post" class="row g-2 align-items-end mb-0">
+            {% csrf_token %}
+            <input type="hidden" name="rank_settings_form" value="1">
+            <div class="col-12 col-md-4">
+                <label class="form-label form-label-sm mb-1" for="jira-rank-field">Rank field id</label>
+                <input type="text" id="jira-rank-field" name="jira_rank_field" class="form-control form-control-sm"
+                       value="{{ jira_rank_field }}" pattern="customfield_[0-9]+" required>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label form-label-sm mb-1" for="jira-rank-cutover">Rank order applies from</label>
+                <input type="date" id="jira-rank-cutover" name="jira_rank_cutover" class="form-control form-control-sm"
+                       value="{{ jira_rank_cutover }}" required>
+            </div>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-check-lg"></i> Save</button>
+            </div>
+        </form>
+        <div class="form-text mb-0">
+            From this date, among your In Progress tickets the one at the top of the Jira board (lowest Rank) owns the time in
+            Exclusive mode; before it, the most recently entered ticket does. Reorder tickets in Jira: the app only reads the
+            order. Without a valid date the rank order is off.
+        </div>
+
+        <hr class="my-4">
+
         {# --- Reconcile Defaults --- #}
         <h6 class="fw-semibold mb-3" id="jira-reconcile-defaults">Reconcile Defaults</h6>
 

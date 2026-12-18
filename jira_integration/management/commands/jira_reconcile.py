@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from jira_integration.models import JiraEvent, JiraTicket
+from jira_integration.rank import rank_field, rank_from_fields
 from jira_integration.views import _build_summary, _ticket_defaults_from_fields
 from notifications.models import notify
 from settings_hub.models import AppSetting, get_app_setting
@@ -267,7 +268,7 @@ class Command(BaseCommand):
             response = self._get(
                 session,
                 f'{base_url}/rest/api/3/issue/{issue_key}',
-                params={'fields': 'summary,project,issuetype,assignee,labels,parent,status'},
+                params={'fields': f'summary,project,issuetype,assignee,labels,parent,status,{rank_field()}'},
             )
         except requests.HTTPError as exc:
             if exc.response is not None and exc.response.status_code == 404:
@@ -325,8 +326,10 @@ class Command(BaseCommand):
 
             body_defaults = _ticket_defaults_from_fields(fields)
             initial_status = (fields.get('status') or {}).get('name', '')
+            live_rank = rank_from_fields(fields)
             ticket = JiraTicket.objects.create(
-                issue_key=issue_key, status=initial_status[:100], **body_defaults
+                issue_key=issue_key, status=initial_status[:100], **body_defaults,
+                **({'rank': live_rank[:100], 'rank_updated_at': timezone.now()} if live_rank else {}),
             )
             stats['tickets_created'] += 1
             body_refreshed = False
@@ -341,6 +344,10 @@ class Command(BaseCommand):
             body_refreshed = any(getattr(ticket, key) != value for key, value in body_defaults.items())
             if body_refreshed:
                 JiraTicket.objects.filter(pk=ticket.pk).update(**body_defaults)
+            # Jira can change ranks without sending events (a rebalance): record the live one, effective now.
+            live_rank = rank_from_fields(fields)
+            if live_rank and live_rank != ticket.rank:
+                JiraTicket.objects.filter(pk=ticket.pk).update(rank=live_rank[:100], rank_updated_at=timezone.now())
 
         status_histories = []
         for history in self._iter_changelog(session, base_url, issue_key):

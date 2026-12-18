@@ -12,7 +12,7 @@ from jira_integration.event_data import events_for
 from jira_integration.models import JiraTicket
 from settings_hub.models import get_app_setting, JiraStatusConfig
 
-from . import date_range, focus_map, ip_map, working_rules
+from . import date_range, focus_map, ip_map, rank_order, working_rules
 from .models import WorkSchedule
 from .user_context import jira_account_id_of
 
@@ -78,7 +78,8 @@ class TimeMapView(LoginRequiredMixin, View):
 
         transitions = {t.issue_key: [] for t in tickets}
         key_of = {t.pk: t.issue_key for t in tickets}
-        for event in events_for(key_of, ['changelog__items']):
+        events = events_for(key_of, ['changelog__items', rank_order.event_path()])
+        for event in events:
             for item in event.payload.get('changelog', {}).get('items', []):
                 if item.get('field') == 'status':
                     transitions[key_of[event.ticket_id]].append({
@@ -118,6 +119,7 @@ class TimeMapView(LoginRequiredMixin, View):
             data = focus_map.build_focus_map(
                 tickets, transitions, categories, schedule, tz, start_dt, end_dt, now,
                 visible_keys=visible_keys, parent_titles=parent_titles, subs_total=subs_total,
+                rank_order=rank_order.load(events, key_of, tickets, tz),
             )
             context.update({'focus_days': data['days'], 'focus_alert': data['alert'], 'focus_summary': data['summary']})
         else:

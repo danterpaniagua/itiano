@@ -12,7 +12,7 @@ from jira_integration.models import JiraTicket
 from notes import system_prompts
 from settings_hub.models import get_app_setting, JiraStatusConfig
 
-from . import tag_report, working_rules
+from . import rank_order, tag_report, working_rules
 from .map_views import format_map_date, resolve_range
 from .models import WorkSchedule
 from .user_context import jira_account_id_of
@@ -67,10 +67,11 @@ class _Report:
         created = {}
         self.descriptions = {}
         key_of = {t.pk: t.issue_key for t in tickets}
-        event_paths = ['changelog__items', 'issue__fields__created']
+        event_paths = ['changelog__items', 'issue__fields__created', rank_order.event_path()]
         if with_descriptions:
             event_paths.append('issue__fields__description')
-        for event in events_for(key_of, event_paths):
+        events = events_for(key_of, event_paths)
+        for event in events:
             key = key_of[event.ticket_id]
             for item in event.payload.get('changelog', {}).get('items', []):
                 if item.get('field') == 'status':
@@ -90,6 +91,7 @@ class _Report:
 
         rows = tag_report.build_rows(
             tickets, transitions, categories, schedule, self.tz, self.start, self.end, self.now, created,
+            rank_order=rank_order.load(events, key_of, tickets, self.tz),
         )
         tag_report.decorate(rows)
         self.rows = rows

@@ -158,13 +158,13 @@ def finished_at(history, categories):
     return done
 
 
-def build_rows(tickets, transitions, categories, schedule, tz, start, end, now, created=None):
+def build_rows(tickets, transitions, categories, schedule, tz, start, end, now, created=None, rank_order=None):
     """{ticket key: row} for every ticket that had IP, Blocked or Overlapped time in the range, or was
     created / finished in it. Ownership is decided over all `tickets`, so tag filters never change it."""
     created = created or {}
     segs = focus_map.build_segments(tickets, transitions, categories)
     parent_of = {t.issue_key: t.parent_key for t in tickets}
-    slices = focus_map.owned_slices(segs, parent_of, start, now)
+    slices = focus_map.owned_slices(segs, parent_of, start, now, rank_order)
     ip, ip_touched = ip_seconds(segs, slices, start, end, tz, schedule)
     overlapped = overlapped_periods(segs, slices, start, end, now, schedule, tz)
     titles = {t.issue_key: t.title for t in tickets}

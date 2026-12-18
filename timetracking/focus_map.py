@@ -13,6 +13,7 @@ import datetime as dt
 from collections import defaultdict
 
 from . import ip_map, working_rules
+from . import rank_order as rank_module
 
 FOLD_SECONDS = 60
 UTC = dt.timezone.utc
@@ -74,8 +75,9 @@ def build_segments(tickets, transitions, categories):
     return segs
 
 
-def owned_slices(segs, parent_of, start_dt, now):
-    """{segment id: [(a, b), ...]}: the time each stay owns under the Exclusive rule."""
+def owned_slices(segs, parent_of, start_dt, now, rank_order=None):
+    """{segment id: [(a, b), ...]}: the time each stay owns under the Exclusive rule (`rank_order`: v6.7.0)."""
+    rank_order = rank_order or rank_module.RankOrder()
     sweep_from = min([start_dt] + [s['start'] for s in segs if s['end'] is None])
     ip_segs = []
     for seg in segs:
@@ -84,7 +86,9 @@ def owned_slices(segs, parent_of, start_dt, now):
             continue
         ip_segs.append((seg['start'], seg_end, seg['key'], seg['id']))
     ip_segs.sort()
-    points = sorted({p for a, b, _, _ in ip_segs for p in (a, b)})
+    points = {p for a, b, _, _ in ip_segs for p in (a, b)}
+    points |= rank_order.change_instants({x[2] for x in ip_segs}, sweep_from, now)
+    points = sorted(points)
     slices = defaultdict(list)
     active = []
     next_seg = 0
@@ -100,7 +104,7 @@ def owned_slices(segs, parent_of, start_dt, now):
             x for x in active
             if not any(parent_of.get(k) == x[2] for k in active_keys if k != x[2])
         ] or active
-        owner = max(candidates, key=lambda x: (x[0], x[2]))
+        owner = rank_order.pick(candidates, a)
         owned = slices[owner[3]]
         if owned and owned[-1][1] == a:
             owned[-1] = (owned[-1][0], b)
@@ -206,7 +210,7 @@ def _alert(days):
 
 
 def build_focus_map(tickets, transitions, categories, schedule, tz, start_dt, end_dt, now,
-                    visible_keys=None, parent_titles=None, subs_total=None):
+                    visible_keys=None, parent_titles=None, subs_total=None, rank_order=None):
     """The Exclusive chain for [start_dt, end_dt].
 
     `visible_keys` (optional set) hides the other tickets' cards after ownership is decided, so the
@@ -218,7 +222,7 @@ def build_focus_map(tickets, transitions, categories, schedule, tz, start_dt, en
     by_key = {t.issue_key: t for t in tickets}
     parent_of = {t.issue_key: t.parent_key for t in tickets}
     segs = build_segments(tickets, transitions, categories)
-    slices = owned_slices(segs, parent_of, start_dt, now)
+    slices = owned_slices(segs, parent_of, start_dt, now, rank_order)
     now_edge = min(now, end_dt)
 
     per_day = defaultdict(list)

@@ -12,6 +12,10 @@ class JiraTicket(models.Model):
     assignee_account_id = models.CharField(max_length=100, blank=True)
     labels = models.JSONField(default=list, blank=True)
     parent_key = models.CharField(max_length=50, blank=True)
+    # Latest known Jira Rank (LexoRank string, e.g. '0|i0002v:') and when it was recorded (v6.7.0). The order of In
+    # Progress tickets follows it; webhook events carry it, jira_reconcile refreshes it (see timetracking/rank_order.py).
+    rank = models.CharField(max_length=100, blank=True)
+    rank_updated_at = models.DateTimeField(null=True, blank=True)
     is_deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
