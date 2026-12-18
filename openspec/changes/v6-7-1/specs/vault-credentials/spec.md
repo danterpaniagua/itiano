@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: KeePass import preview
-The system SHALL accept a `.kdbx` (with password) or `.xml` (KeePassX) upload at `/vault/import/`, require at least one source tag, show a preview that lists the source tags to apply and, for each entry, whether it will be created, gain an origin record or go to review, and reject other file types with an error. Posting `/vault/import/confirm/` without a pending preview SHALL redirect to the import page.
+The system SHALL accept a `.kdbx` (with password) or `.xml` (KeePassX) upload at `/vault/import/` together with at least one source tag, show a preview that lists the source tags to apply and, for every entry, its match basis and outcome (new, identical or differing, as defined by the import origins rules), and reject other file types with an error. Posting `/vault/import/confirm/` without a pending preview SHALL redirect to the import page.
 
 #### Scenario: Unsupported file
 - **WHEN** a `.csv` file is uploaded
@@ -13,6 +13,10 @@ The system SHALL accept a `.kdbx` (with password) or `.xml` (KeePassX) upload at
 - **WHEN** import confirm is posted with no pending preview
 - **THEN** the user is redirected to the import page
 
-#### Scenario: Preview counts
-- **WHEN** a file is previewed with "Review all matches" on and 3 of its entries match existing credentials
-- **THEN** the preview shows those 3 as "review" and lists the selected source tags
+#### Scenario: Preview shows outcome
+- **WHEN** a valid file with a new, an identical and a differing entry is uploaded with a source tag
+- **THEN** the preview lists all three entries with their match basis and outcome, and none is marked as skipped
+
+#### Scenario: Preview counts and tags
+- **WHEN** a file is previewed in which 3 entries match existing pending credentials with the same password
+- **THEN** the preview lists the selected source tags and shows those 3 as identical, confirming their credentials

@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup - Vault: Source Tags, pending review state, Mark valid (v6.7.1)</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+  body { background: #f4f5f7; }
+  .mock-note { font-size: .8rem; color: #6c757d; }
+  .screen { display: none; } .screen.active { display: block; }
+  .frame { background: #fff; border: 1px solid #dee2e6; border-radius: .5rem; padding: 1rem; margin: 0 auto; transition: max-width .2s; }
+  .frame.mobile { max-width: 380px; }
+  .chip { display: inline-flex; align-items: center; gap: .3rem; background: #e7f1ff; color: #0a58ca; border-radius: 1rem; padding: .15rem .6rem; font-size: .85rem; }
+  .chip button { border: 0; background: none; color: inherit; padding: 0; line-height: 1; }
+  .chip.new { background: #e8f5ec; color: #146c43; }
+  .src-tag { font-family: monospace; font-size: .8rem; color: #6c757d; }
+  .count-box { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: .4rem; padding: .5rem .75rem; }
+  .pend { color: #b58100; }            /* pending review icon: question patch, not the group hourglass */
+  .grp { color: #fd7e14; }
+  .cred-card { cursor: pointer; }
+  .meta-k { color: #6c757d; font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; }
+</style>
+</head>
+<body>
+<div class="container py-3" style="max-width: 980px;">
+
+  <div class="alert alert-secondary py-2 mock-note">
+    <strong>Mockup, fake data.</strong> v6.7.1 after the review-state decision: no "Review all matches" switch.
+    All current credentials start <i class="bi bi-patch-question-fill pend"></i> pending review. An identical import entry
+    clears the credential; a differing one opens a duplicate group
+    (<i class="bi bi-hourglass-split grp"></i>, unchanged). Who validated and when is saved. Local file only.
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+    <div class="btn-group btn-group-sm flex-wrap" role="group" id="tabs">
+      <button class="btn btn-outline-primary active" data-screen="form">1. Import page</button>
+      <button class="btn btn-outline-primary" data-screen="dupe">2. Already uploaded</button>
+      <button class="btn btn-outline-primary" data-screen="preview">3. Preview</button>
+      <button class="btn btn-outline-primary" data-screen="list">4. List</button>
+      <button class="btn btn-outline-primary" data-screen="detail">5. Detail</button>
+      <button class="btn btn-outline-primary" data-screen="meta">6. Saved metadata</button>
+    </div>
+    <div class="form-check form-switch ms-auto mb-0">
+      <input class="form-check-input" type="checkbox" id="mobileToggle">
+      <label class="form-check-label small" for="mobileToggle">Mobile width</label>
+    </div>
+  </div>
+
+  <div class="frame" id="frame">
+
+    <!-- 1. Import page -->
+    <div class="screen active" id="screen-form">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <h1 class="h5 mb-0 me-auto">Import from KeePass</h1>
+        <a href="#" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back</a>
+      </div>
+      <div class="row"><div class="col-12 col-md-8 col-lg-6">
+        <div class="mb-3">
+          <label class="form-label fw-semibold">File</label>
+          <input type="file" class="form-control" accept=".kdbx,.xml">
+          <div class="form-text">Supported: KeePass 2 (.kdbx) or KeePass XML export (.xml).</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Source Tag <span class="text-danger">*</span></label>
+          <div id="chips" class="d-flex flex-wrap gap-1 mb-2"></div>
+          <div id="chipsError" class="text-danger small mb-1 d-none">At least one source tag is required.</div>
+          <select id="existing" class="form-select mb-2">
+            <option value="">Select an existing tag…</option>
+            <option>fileA</option><option>fileB</option><option>fileC</option><option>luis-copy</option>
+          </select>
+          <div class="input-group">
+            <input type="text" id="newTag" class="form-control" maxlength="87" placeholder="Or type a new tag">
+            <button type="button" class="btn btn-outline-primary" id="addTag">Add</button>
+          </div>
+          <div class="form-text">
+            Saved as <span class="src-tag">vault_import:&lt;tag&gt;</span> on every credential this import creates,
+            and on the import record. You never type the prefix.
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Master Password <span class="text-muted fw-normal small">(required for .kdbx)</span></label>
+          <input type="password" class="form-control" autocomplete="off" value="••••••••">
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary" id="goPreview">Preview Import</button>
+          <a href="#" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 2. Already uploaded -->
+    <div class="screen" id="screen-dupe">
+      <h1 class="h5 mb-3">Import from KeePass</h1>
+      <div class="alert alert-danger">
+        This file was already imported on <strong>2026-12-18 14:02</strong> as
+        <span class="chip">fileA</span> <span class="chip">fileB</span> (<code>Passwords.kdbx</code>).
+        Nothing was parsed.
+      </div>
+      <div class="alert alert-info py-2 small mb-3">
+        <i class="bi bi-info-circle"></i> Same name, different content is allowed and shows this note instead:
+        <em>"A file named Passwords.kdbx was imported before (2026-12-18). This one has different content."</em>
+      </div>
+      <p class="mock-note mb-0">The form is shown again below the message. No master password needed.</p>
+    </div>
+
+    <!-- 3. Preview -->
+    <div class="screen" id="screen-preview">
+      <h1 class="h5 mb-3">Import Preview</h1>
+      <div class="alert alert-info">
+        Source tags: <span class="chip">fileA</span> <span class="chip">fileB</span>
+        <span class="text-muted">· Passwords.kdbx (kdbx, 82 KB, 212 entries)</span><br>
+        <strong>150</strong> new (pending until confirmed),
+        <strong>40</strong> identical (confirm their credentials),
+        <strong>22</strong> differing (sent to review).
+        Nothing is skipped and no existing credential is edited.
+      </div>
+      <div class="table-responsive d-none d-md-block mb-3">
+        <table class="table table-sm align-middle">
+          <thead class="table-light"><tr><th>Name</th><th>Username</th><th>URL</th><th>Match</th><th>Result</th></tr></thead>
+          <tbody id="rowsTable"></tbody>
+        </table>
+      </div>
+      <div class="d-md-none d-grid gap-2 mb-3" id="rowsCards"></div>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary">Confirm Import (212)</button>
+        <a href="#" class="btn btn-outline-secondary">Cancel</a>
+      </div>
+      <p class="mock-note mt-2 mb-0">Below 768px the table becomes cards (follows the browser window width).</p>
+    </div>
+
+    <!-- 4. List -->
+    <div class="screen" id="screen-list">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <h1 class="h5 mb-0 me-auto">Vault</h1>
+        <a href="#" class="btn btn-outline-secondary btn-sm"><i class="bi bi-upload"></i> Import</a>
+        <a href="#" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> New</a>
+      </div>
+      <div class="row g-2 mb-3">
+        <div class="col-6 col-md-4"><input class="form-control form-control-sm" placeholder="Search"></div>
+        <div class="col-6 col-md-3">
+          <select class="form-select form-select-sm" id="reviewFilter">
+            <option value="all">Review: all</option>
+            <option value="pending">Review: pending (4)</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-5"><select class="form-select form-select-sm"><option>Tag: all</option><option>vault_import:fileA</option><option>vault_import:fileB</option></select></div>
+      </div>
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-2" id="bulkBar">
+        <span class="small text-muted" id="selCount">2 selected</span>
+        <button class="btn btn-sm btn-outline-success"><i class="bi bi-check2-circle"></i> Mark valid</button>
+        <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-folder-symlink"></i> Move to…</button>
+      </div>
+
+      <div class="table-responsive d-none d-md-block">
+        <table class="table table-sm align-middle" id="listTable">
+          <thead class="table-light"><tr><th></th><th></th><th>Name</th><th>Username</th><th>Tags</th><th class="text-end">Actions</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="d-md-none d-grid gap-2" id="listCards"></div>
+      <p class="mock-note mt-2 mb-0">
+        <i class="bi bi-patch-question-fill pend"></i> pending review ·
+        <i class="bi bi-hourglass-split grp"></i> versions to review (duplicate group) · no icon = valid.
+        Row action is icon-only; on mobile the card is tappable and the check sits beside it.
+      </p>
+    </div>
+
+    <!-- 5. Detail -->
+    <div class="screen" id="screen-detail">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <h1 class="h5 mb-0 me-auto"><i class="bi bi-key"></i> prod-db-01</h1>
+        <span class="badge bg-warning text-dark" id="stateBadge"><i class="bi bi-patch-question-fill"></i> Pending review</span>
+        <button class="btn btn-sm btn-success" id="markValid"><i class="bi bi-check2-circle"></i> Mark valid</button>
+        <a href="#" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i> Edit</a>
+      </div>
+      <div class="row g-3">
+        <div class="col-12 col-md-6">
+          <div class="count-box">
+            <div class="meta-k">Username</div><div>admin</div>
+            <div class="meta-k mt-2">URL</div><div>db01.corp</div>
+            <div class="meta-k mt-2">Tags</div><span class="chip">prod</span> <span class="chip">vault_import:fileA</span>
+            <div class="meta-k mt-2">Review</div>
+            <div id="reviewLine" class="small"><span class="text-muted">Pending: nobody has confirmed this credential yet.</span></div>
+          </div>
+        </div>
+        <div class="col-12 col-md-6">
+          <div class="count-box">
+            <div class="fw-semibold mb-1">Migration</div>
+            <div class="small">✓ fileA · Passwords.kdbx · Servers/Prod · modified 2026-03-02 · same password</div>
+            <div class="small text-muted mt-1">Clicking Mark valid, or an identical file entry, fills the Review line with who and when.</div>
+          </div>
+        </div>
+      </div>
+      <div class="mt-3 small text-muted">Try: press <em>Mark valid</em> above. Other cases the Review line shows:
+        <ul class="mb-0">
+          <li>By hand: "Validated by <strong>ope_test</strong> on 2026-12-19 10:41"</li>
+          <li>By import: "Validated by <strong>ope_test</strong> on 2026-12-19 10:41 (import fileA, fileB)"</li>
+          <li>Group winner: "Validated by <strong>ope_test</strong> on 2026-12-19 10:41 (kept in review)"</li>
+          <li>Created by hand: no Review line (never pending)</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 6. Saved metadata -->
+    <div class="screen" id="screen-meta">
+      <h1 class="h5 mb-3">What is saved</h1>
+      <div class="row g-3">
+        <div class="col-12 col-md-4">
+          <div class="count-box h-100">
+            <div class="fw-semibold mb-2">Import (per file)</div>
+            <table class="table table-sm mb-0">
+              <tr><td class="text-muted">source_tags</td><td><span class="chip">fileA</span> <span class="chip">fileB</span></td></tr>
+              <tr><td class="text-muted">file_name</td><td>Passwords.kdbx</td></tr>
+              <tr><td class="text-muted">file_hash</td><td class="src-tag">9f2c…e41a</td></tr>
+              <tr><td class="text-muted">file_format</td><td>kdbx</td></tr>
+              <tr><td class="text-muted">file_size</td><td>84,213 B</td></tr>
+              <tr><td class="text-muted">entry_count</td><td>212</td></tr>
+              <tr><td class="text-muted">new / identical / review</td><td>150 / 40 / 22</td></tr>
+              <tr><td class="text-muted">imported_at</td><td>2026-12-19 10:41</td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="col-12 col-md-4">
+          <div class="count-box h-100">
+            <div class="fw-semibold mb-2">Entry (per imported entry)</div>
+            <table class="table table-sm mb-0">
+              <tr><td class="text-muted">kdbx_uuid</td><td class="src-tag">1111…5555</td></tr>
+              <tr><td class="text-muted">group_path</td><td>Servers/Prod</td></tr>
+              <tr><td class="text-muted">modified (file)</td><td>2026-03-02</td></tr>
+              <tr><td class="text-muted">extra</td><td>{"Owner": "ops"}</td></tr>
+              <tr><td class="text-muted">fingerprint</td><td class="text-muted">never shown</td></tr>
+              <tr><td class="text-muted">verdict</td><td>pending · selected · rejected</td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="col-12 col-md-4">
+          <div class="count-box h-100">
+            <div class="fw-semibold mb-2">Credential (new fields)</div>
+            <table class="table table-sm mb-0">
+              <tr><td class="text-muted">review_state</td><td>pending · valid</td></tr>
+              <tr><td class="text-muted">validated_by</td><td>ope_test</td></tr>
+              <tr><td class="text-muted">validated_at</td><td>2026-12-19 10:41</td></tr>
+            </table>
+            <div class="mt-2 small text-muted">Changelog keeps the full history, including how it was validated.</div>
+          </div>
+        </div>
+      </div>
+      <p class="mock-note mt-3 mb-0">Never stored: the file itself, the master password, plaintext secrets.</p>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  var picked = ['fileA', 'fileB'];
+  var existing = ['fileA', 'fileB', 'fileC', 'luis-copy'];
+
+  function renderChips() {
+    var el = document.getElementById('chips');
+    el.innerHTML = '';
+    picked.forEach(function (name) {
+      var isNew = existing.indexOf(name) === -1;
+      var c = document.createElement('span');
+      c.className = 'chip' + (isNew ? ' new' : '');
+      c.innerHTML = name + (isNew ? ' <small>(new)</small>' : '') + ' <button type="button" aria-label="Remove">&times;</button>';
+      c.querySelector('button').onclick = function () { picked = picked.filter(function (n) { return n !== name; }); renderChips(); };
+      el.appendChild(c);
+    });
+    document.getElementById('chipsError').classList.toggle('d-none', picked.length > 0);
+  }
+  function addTag(raw) {
+    var name = (raw || '').trim().replace(/^vault_import:/, '').trim();
+    if (name && picked.indexOf(name) === -1) { picked.push(name); renderChips(); }
+  }
+  document.getElementById('existing').onchange = function () { addTag(this.value); this.value = ''; };
+  document.getElementById('addTag').onclick = function () { var i = document.getElementById('newTag'); addTag(i.value); i.value = ''; };
+  document.getElementById('newTag').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addTag(this.value); this.value = ''; } };
+
+  // Preview rows
+  var entries = [
+    ['prod-db-01', 'admin', 'db01.corp', 'Same UUID', 'same'],
+    ['prod-db-02', 'admin', 'db02.corp', 'Same UUID', 'diff'],
+    ['vpn-gateway', 'ana', 'vpn.corp', 'Name + username + URL', 'same'],
+    ['web-01', 'root', 'web01.corp', 'No match', 'none'],
+    ['backup-nas', 'svc_backup', 'nas.corp', 'No match', 'none']
+  ];
+  function badge(kind) {
+    if (kind === 'none') return '<span class="badge bg-success">New</span>';
+    if (kind === 'diff') return '<span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Review: password differs</span>';
+    return '<span class="badge bg-secondary">Identical: confirms existing</span>';
+  }
+  var t = document.getElementById('rowsTable'), c = document.getElementById('rowsCards');
+  entries.forEach(function (e) {
+    var b = badge(e[4]);
+    t.innerHTML += '<tr><td>' + e[0] + '</td><td>' + e[1] + '</td><td class="small">' + e[2] + '</td><td class="small">' + e[3] + '</td><td>' + b + '</td></tr>';
+    c.innerHTML += '<div class="card"><div class="card-body py-2"><div class="d-flex flex-wrap gap-2 justify-content-between align-items-start"><strong>' + e[0] + '</strong>' + b + '</div><div class="small text-muted">' + e[1] + ' · ' + e[2] + '</div><div class="small">' + e[3] + '</div></div></div>';
+  });
+
+  // List rows: [name, user, tag, state]
+  var rows = [
+    ['prod-db-01', 'admin', 'vault_import:fileA', 'pending'],
+    ['prod-db-02', 'admin', 'vault_import:fileA', 'group'],
+    ['vpn-gateway', 'ana', 'vault_import:fileA', 'pending'],
+    ['web-01', 'root', 'vault_import:fileB', 'pending'],
+    ['old-printer', 'admin', '', 'pending'],
+    ['staging-db', 'admin', 'prod', 'valid']
+  ];
+  function icon(s) {
+    if (s === 'pending') return '<i class="bi bi-patch-question-fill pend" title="Pending review"></i>';
+    if (s === 'group') return '<i class="bi bi-hourglass-split grp" title="Versions to review"></i>';
+    return '';
+  }
+  function renderList() {
+    var only = document.getElementById('reviewFilter').value === 'pending';
+    var tb = document.querySelector('#listTable tbody'), cards = document.getElementById('listCards');
+    tb.innerHTML = ''; cards.innerHTML = '';
+    rows.forEach(function (r, i) {
+      if (only && r[3] !== 'pending') return;
+      var tag = r[2] ? '<span class="chip">' + r[2] + '</span>' : '';
+      var check = r[3] === 'pending'
+        ? '<button class="btn btn-sm btn-outline-success" title="Mark valid"><i class="bi bi-check2-circle"></i></button>' : '';
+      tb.innerHTML += '<tr><td><input type="checkbox" class="form-check-input"' + (i < 2 ? ' checked' : '') + '></td><td>' + icon(r[3]) + '</td><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + tag + '</td><td class="text-end">' + check + '</td></tr>';
+      cards.innerHTML += '<div class="d-flex gap-2 align-items-stretch"><div class="card cred-card flex-grow-1"><div class="card-body py-2"><div class="d-flex justify-content-between"><strong>' + r[0] + '</strong>' + icon(r[3]) + '</div><div class="small text-muted">' + r[1] + '</div><div class="mt-1">' + tag + '</div></div></div>' + (check ? '<div class="d-flex align-items-center">' + check + '</div>' : '') + '</div>';
+    });
+  }
+  document.getElementById('reviewFilter').onchange = renderList;
+
+  // Detail: Mark valid
+  document.getElementById('markValid').onclick = function () {
+    document.getElementById('stateBadge').className = 'badge bg-success';
+    document.getElementById('stateBadge').innerHTML = '<i class="bi bi-check2-circle"></i> Valid';
+    document.getElementById('reviewLine').innerHTML = 'Validated by <strong>ope_test</strong> on 2026-12-19 10:41';
+    this.classList.add('d-none');
+  };
+
+  function show(name) {
+    document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('active', s.id === 'screen-' + name); });
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.screen === name); });
+    if (name === 'list') renderList();
+  }
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { show(b.dataset.screen); }; });
+  document.getElementById('goPreview').onclick = function () {
+    if (!picked.length) { document.getElementById('chipsError').classList.remove('d-none'); return; }
+    show('preview');
+  };
+  document.getElementById('mobileToggle').onchange = function () { document.getElementById('frame').classList.toggle('mobile', this.checked); };
+  renderChips();
+</script>
+</body>
+</html>

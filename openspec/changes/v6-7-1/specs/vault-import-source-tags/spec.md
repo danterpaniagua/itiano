@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets a user label each KeePass import with one or more source tags chosen from earlier imports or created on the spot, stored as reserved tags that identify where a credential came from.
+Lets a user label each KeePass import with one or more source tags chosen from earlier imports or created on the spot, stored as reserved tags that identify where a credential came from, and keeps the non-secret facts about each imported file.
 
 ## ADDED Requirements
 
@@ -46,6 +46,32 @@ The system SHALL give every credential that an import creates all the selected s
 #### Scenario: Existing credential untouched
 - **WHEN** an imported entry matches an existing credential
 - **THEN** the existing credential's tags are unchanged
+
+### Requirement: Source tags kept in import metadata
+The system SHALL save the selected source tag names on the import record, together with the uploaded file name and file hash, whether or not the import created any credential. Imports made before this change SHALL show no tag list and keep their stored label.
+
+#### Scenario: Tags saved on the import
+- **WHEN** a user confirms an import with the source tags `fileA` and `fileB`
+- **THEN** the import record holds `fileA` and `fileB`, the file name and the file hash
+
+#### Scenario: No credential created
+- **WHEN** every entry of an import ends as an origin record only
+- **THEN** the import record still holds the selected source tags
+
+#### Scenario: Older import
+- **WHEN** a credential's Migration tab shows an import made before this change
+- **THEN** it shows the stored label and no tag list
+
+### Requirement: File data kept in import metadata
+The system SHALL also save on the import record the file format, the file size in bytes, the number of entries in the file, and the number of entries created, identical and sent to review. The uploaded file itself, its master password and any secret MUST NOT be stored.
+
+#### Scenario: Counts saved
+- **WHEN** a user confirms an import of a 212-entry `.kdbx` file where 150 entries match nothing, 40 are identical to existing credentials and 22 differ
+- **THEN** the import record holds format `kdbx`, the file size, 212 entries, 150 new, 40 identical and 22 review
+
+#### Scenario: No file kept
+- **WHEN** an import is confirmed
+- **THEN** no copy of the uploaded file and no master password is stored
 
 ### Requirement: Source tags are not user-editable
 The system SHALL reject, on the credential create and edit form, any tag that starts with `vault_import:`, so a source tag cannot be added by hand. Saving an edit MUST keep the source tags the credential already has.

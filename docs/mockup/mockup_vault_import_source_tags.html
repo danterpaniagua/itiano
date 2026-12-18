@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup - Vault import: Source Tags, Review all matches, file data (v6.7.1)</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+  body { background: #f4f5f7; }
+  .mock-note { font-size: .8rem; color: #6c757d; }
+  .screen { display: none; } .screen.active { display: block; }
+  .frame { background: #fff; border: 1px solid #dee2e6; border-radius: .5rem; padding: 1rem; margin: 0 auto; transition: max-width .2s; }
+  .frame.mobile { max-width: 380px; }
+  .chip { display: inline-flex; align-items: center; gap: .3rem; background: #e7f1ff; color: #0a58ca; border-radius: 1rem; padding: .15rem .6rem; font-size: .85rem; }
+  .chip button { border: 0; background: none; color: inherit; padding: 0; line-height: 1; }
+  .chip.new { background: #e8f5ec; color: #146c43; }
+  .src-tag { font-family: monospace; font-size: .8rem; color: #6c757d; }
+  .count-box { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: .4rem; padding: .5rem .75rem; }
+</style>
+</head>
+<body>
+<div class="container py-3" style="max-width: 980px;">
+
+  <div class="alert alert-secondary py-2 mock-note">
+    <strong>Mockup, fake data.</strong> Vault import after v6.7.1: Source Tag multiselect, "Review all matches" switch,
+    already-imported check, and the saved import metadata. Nothing here is wired to the app.
+    Local file only (docs/mockup/).
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+    <div class="btn-group btn-group-sm" role="group" id="tabs">
+      <button class="btn btn-outline-primary active" data-screen="form">1. Import page</button>
+      <button class="btn btn-outline-primary" data-screen="dupe">2. Already uploaded</button>
+      <button class="btn btn-outline-primary" data-screen="preview">3. Preview</button>
+      <button class="btn btn-outline-primary" data-screen="meta">4. Saved metadata</button>
+    </div>
+    <div class="form-check form-switch ms-auto mb-0">
+      <input class="form-check-input" type="checkbox" id="mobileToggle">
+      <label class="form-check-label small" for="mobileToggle">Mobile width</label>
+    </div>
+  </div>
+
+  <div class="frame" id="frame">
+
+    <!-- 1. Import page -->
+    <div class="screen active" id="screen-form">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <h1 class="h5 mb-0 me-auto">Import from KeePass</h1>
+        <a href="#" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back</a>
+      </div>
+      <div class="row"><div class="col-12 col-md-8 col-lg-6">
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">File</label>
+          <input type="file" class="form-control" accept=".kdbx,.xml">
+          <div class="form-text">Supported: KeePass 2 (.kdbx) or KeePass XML export (.xml).</div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Source Tag <span class="text-danger">*</span></label>
+          <div id="chips" class="d-flex flex-wrap gap-1 mb-2 min-h"></div>
+          <div id="chipsError" class="text-danger small mb-1 d-none">At least one source tag is required.</div>
+          <select id="existing" class="form-select mb-2">
+            <option value="">Select an existing tag…</option>
+            <option>fileA</option><option>fileB</option><option>fileC</option><option>luis-copy</option>
+          </select>
+          <div class="input-group">
+            <input type="text" id="newTag" class="form-control" maxlength="87" placeholder="Or type a new tag">
+            <button type="button" class="btn btn-outline-primary" id="addTag">Add</button>
+          </div>
+          <div class="form-text">
+            Saved as <span class="src-tag">vault_import:&lt;tag&gt;</span> on every credential this import creates,
+            and on the import record. You never type the prefix.
+          </div>
+        </div>
+
+        <div class="mb-3 form-check form-switch">
+          <input class="form-check-input" type="checkbox" id="reviewAll">
+          <label class="form-check-label fw-semibold" for="reviewAll">Review all matches</label>
+          <div class="form-text">
+            For a one-time clean-up run (the first merge): every entry that matches an existing credential goes to review,
+            even with the same password. Off by default: then only entries whose password differs go to review.
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Master Password <span class="text-muted fw-normal small">(required for .kdbx)</span></label>
+          <input type="password" class="form-control" autocomplete="off" value="••••••••">
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary" id="goPreview">Preview Import</button>
+          <a href="#" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 2. Already uploaded -->
+    <div class="screen" id="screen-dupe">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <h1 class="h5 mb-0 me-auto">Import from KeePass</h1>
+      </div>
+      <div class="alert alert-danger">
+        This file was already imported on <strong>2026-12-18 14:02</strong> as
+        <span class="chip">fileA</span> <span class="chip">fileB</span> (<code>Passwords.kdbx</code>).
+        Nothing was parsed.
+      </div>
+      <div class="alert alert-info py-2 small mb-3">
+        <i class="bi bi-info-circle"></i> Same name, different content is allowed. It shows this note instead:
+        <em>"A file named Passwords.kdbx was imported before (2026-12-18). This one has different content."</em>
+      </div>
+      <p class="mock-note mb-0">The form below the error is shown again with the file field empty. No master password needed.</p>
+    </div>
+
+    <!-- 3. Preview -->
+    <div class="screen" id="screen-preview">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <h1 class="h5 mb-0 me-auto">Import Preview</h1>
+      </div>
+      <div class="alert alert-info">
+        Source tags: <span class="chip">fileA</span> <span class="chip">fileB</span>
+        <span class="text-muted">· Passwords.kdbx (kdbx, 82 KB, 212 entries)</span><br>
+        <strong id="cNew">150</strong> new,
+        <strong id="cIdent">40</strong> identical (absorbed),
+        <strong id="cRev">22</strong> to review.
+        Nothing is skipped.
+        <div class="small mt-1" id="modeNote"></div>
+      </div>
+
+      <div class="table-responsive d-none d-md-block mb-3">
+        <table class="table table-sm align-middle">
+          <thead class="table-light"><tr><th>Name</th><th>Username</th><th>URL</th><th>Match</th><th>Result</th></tr></thead>
+          <tbody id="rowsTable"></tbody>
+        </table>
+      </div>
+      <div class="d-md-none d-grid gap-2 mb-3" id="rowsCards"></div>
+
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary">Confirm Import (212)</button>
+        <a href="#" class="btn btn-outline-secondary">Cancel</a>
+      </div>
+      <p class="mock-note mt-2 mb-0">Below 768px the table becomes cards. That follows the browser window width, so narrow the window to see it (the "Mobile width" switch only narrows the form).</p>
+    </div>
+
+    <!-- 4. Saved metadata -->
+    <div class="screen" id="screen-meta">
+      <h1 class="h5 mb-3">What the import record keeps</h1>
+      <div class="row g-3">
+        <div class="col-12 col-md-6">
+          <div class="count-box h-100">
+            <div class="fw-semibold mb-2">Import (one per file)</div>
+            <table class="table table-sm mb-0">
+              <tr><td class="text-muted">source_tags</td><td><span class="chip">fileA</span> <span class="chip">fileB</span></td></tr>
+              <tr><td class="text-muted">file_name</td><td>Passwords.kdbx</td></tr>
+              <tr><td class="text-muted">file_hash</td><td class="src-tag">9f2c…e41a (SHA-256)</td></tr>
+              <tr><td class="text-muted">file_format</td><td>kdbx</td></tr>
+              <tr><td class="text-muted">file_size</td><td>84,213 bytes</td></tr>
+              <tr><td class="text-muted">entry_count</td><td>212</td></tr>
+              <tr><td class="text-muted">new / identical / review</td><td>150 / 0 / 62</td></tr>
+              <tr><td class="text-muted">imported_at</td><td>2026-12-18 14:02</td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="col-12 col-md-6">
+          <div class="count-box h-100">
+            <div class="fw-semibold mb-2">Entry (one per imported entry)</div>
+            <table class="table table-sm mb-0">
+              <tr><td class="text-muted">kdbx_uuid</td><td class="src-tag">1111…5555</td></tr>
+              <tr><td class="text-muted">group_path</td><td>Servers/Prod</td></tr>
+              <tr><td class="text-muted">modified (file)</td><td>2026-03-02</td></tr>
+              <tr><td class="text-muted">extra</td><td>{"Owner": "ops"}</td></tr>
+              <tr><td class="text-muted">fingerprint</td><td class="text-muted">stored, never shown</td></tr>
+              <tr><td class="text-muted">verdict</td><td>pending · selected · rejected</td></tr>
+            </table>
+            <div class="mt-3 fw-semibold">Credential tags</div>
+            <span class="chip">vault_import:fileA</span> <span class="chip">vault_import:fileB</span>
+          </div>
+        </div>
+      </div>
+      <p class="mock-note mt-3 mb-0">Never stored: the file itself, the master password, plaintext secrets.</p>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  var picked = ['fileA', 'fileB'];
+  var existing = ['fileA', 'fileB', 'fileC', 'luis-copy'];
+
+  function renderChips() {
+    var el = document.getElementById('chips');
+    el.innerHTML = '';
+    picked.forEach(function (name) {
+      var isNew = existing.indexOf(name) === -1;
+      var c = document.createElement('span');
+      c.className = 'chip' + (isNew ? ' new' : '');
+      c.innerHTML = name + (isNew ? ' <small>(new)</small>' : '') + ' <button type="button" aria-label="Remove">&times;</button>';
+      c.querySelector('button').onclick = function () { picked = picked.filter(function (n) { return n !== name; }); renderChips(); };
+      el.appendChild(c);
+    });
+    document.getElementById('chipsError').classList.toggle('d-none', picked.length > 0);
+  }
+  function addTag(raw) {
+    var name = (raw || '').trim().replace(/^vault_import:/, '').trim();
+    if (name && picked.indexOf(name) === -1) { picked.push(name); renderChips(); }
+  }
+  document.getElementById('existing').onchange = function () { addTag(this.value); this.value = ''; };
+  document.getElementById('addTag').onclick = function () {
+    var i = document.getElementById('newTag'); addTag(i.value); i.value = '';
+  };
+  document.getElementById('newTag').onkeydown = function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); addTag(this.value); this.value = ''; }
+  };
+
+  var entries = [
+    ['prod-db-01', 'admin', 'db01.corp', 'Same UUID', 'same'],
+    ['prod-db-02', 'admin', 'db02.corp', 'Same UUID', 'diff'],
+    ['vpn-gateway', 'ana', 'vpn.corp', 'Name + username + URL', 'same'],
+    ['web-01', 'root', 'web01.corp', 'No match', 'none'],
+    ['backup-nas', 'svc_backup', 'nas.corp', 'No match', 'none']
+  ];
+  function badge(kind, reviewAll) {
+    if (kind === 'none') return '<span class="badge bg-success">New</span>';
+    if (kind === 'diff') return '<span class="badge bg-warning text-dark">Review: password differs</span>';
+    return reviewAll ? '<span class="badge bg-warning text-dark">Review: same password</span>'
+                     : '<span class="badge bg-secondary">Identical</span>';
+  }
+  function renderPreview() {
+    var on = document.getElementById('reviewAll').checked;
+    var t = document.getElementById('rowsTable'), c = document.getElementById('rowsCards');
+    t.innerHTML = ''; c.innerHTML = '';
+    entries.forEach(function (e) {
+      var b = badge(e[4], on);
+      t.innerHTML += '<tr><td>' + e[0] + '</td><td>' + e[1] + '</td><td class="small">' + e[2] + '</td><td class="small">' + e[3] + '</td><td>' + b + '</td></tr>';
+      c.innerHTML += '<div class="card"><div class="card-body py-2"><div class="d-flex flex-wrap gap-2 justify-content-between align-items-start"><strong>' + e[0] + '</strong>' + b + '</div><div class="small text-muted">' + e[1] + ' · ' + e[2] + '</div><div class="small">' + e[3] + '</div></div></div>';
+    });
+    document.getElementById('cNew').textContent = 150;
+    document.getElementById('cIdent').textContent = on ? 0 : 40;
+    document.getElementById('cRev').textContent = on ? 62 : 22;
+    document.getElementById('modeNote').textContent = on
+      ? '"Review all matches" is on for this run: matches with the same password also go to review.'
+      : '"Review all matches" is off (default): only entries whose password differs go to review; identical ones gain an origin record.';
+  }
+  document.getElementById('reviewAll').onchange = renderPreview;
+
+  function show(name) {
+    document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('active', s.id === 'screen-' + name); });
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.screen === name); });
+    if (name === 'preview') renderPreview();
+  }
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { show(b.dataset.screen); }; });
+  document.getElementById('goPreview').onclick = function () {
+    if (!picked.length) { document.getElementById('chipsError').classList.remove('d-none'); return; }
+    show('preview');
+  };
+  document.getElementById('mobileToggle').onchange = function () {
+    document.getElementById('frame').classList.toggle('mobile', this.checked);
+  };
+  renderChips();
+</script>
+</body>
+</html>

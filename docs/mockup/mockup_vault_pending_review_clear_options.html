@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup - Vault: how a pending-review credential clears (3 options, v6.7.1)</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+  body { background: #f4f5f7; }
+  .mock-note { font-size: .8rem; color: #6c757d; }
+  .opt { display: none; } .opt.active { display: block; }
+  .panel { background: #fff; border: 1px solid #dee2e6; border-radius: .5rem; padding: 1rem; }
+  .step-n { display: inline-flex; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #0d6efd; color: #fff; align-items: center; justify-content: center; font-size: .8rem; flex: none; }
+  .cred-row { border: 1px solid #e9ecef; border-radius: .4rem; padding: .5rem .75rem; background: #fff; }
+  .cred-row.pending { border-left: 4px solid #ffc107; background: #fffdf3; }
+  .cred-row.valid { border-left: 4px solid #198754; background: #f3fbf6; }
+  .cred-row.group { border-left: 4px solid #fd7e14; background: #fff8f1; }
+  .support { font-size: .8rem; color: #146c43; }
+  .src-tag { font-family: monospace; font-size: .8rem; color: #6c757d; }
+</style>
+</head>
+<body>
+<div class="container py-3" style="max-width: 980px;">
+
+  <div class="alert alert-secondary py-2 mock-note">
+    <strong>Mockup, fake data.</strong> Baseline for all three: every credential already in the vault starts as
+    <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Pending review</span>.
+    Imports review an entry only when its password differs; identical entries are never sent to review.
+    The three options differ in <em>how a pending credential gets cleared</em>. Local file only.
+  </div>
+
+  <div class="btn-group mb-3 flex-wrap" id="tabs">
+    <button class="btn btn-outline-primary active" data-opt="a">A. Only by hand</button>
+    <button class="btn btn-outline-primary" data-opt="b">B. By hand or identical entry</button>
+    <button class="btn btn-outline-primary" data-opt="c">C. By hand, identical entries counted</button>
+  </div>
+
+  <!-- ===== OPTION A ===== -->
+  <div class="opt active" id="opt-a">
+    <p class="mb-3"><strong>A. Only by hand.</strong> A person marks it Valid in the review screen. An identical file entry never clears it, because you don't yet know what is right.</p>
+
+    <div class="row g-3">
+      <div class="col-12 col-lg-6">
+        <div class="panel h-100">
+          <div class="fw-semibold mb-2">Review screen: pending credential</div>
+          <div class="cred-row pending">
+            <div class="d-flex flex-wrap gap-2 justify-content-between">
+              <strong>prod-db-01</strong>
+              <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Pending review</span>
+            </div>
+            <div class="small text-muted">admin · db01.corp · created 2026-02-10</div>
+            <div class="small mt-1"><span class="src-tag">no import files yet</span></div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Mark valid</button>
+            </div>
+          </div>
+          <div class="mock-note mt-2">After the import of Passwords.kdbx with an identical entry:</div>
+          <div class="cred-row pending mt-1">
+            <div class="d-flex flex-wrap gap-2 justify-content-between">
+              <strong>prod-db-01</strong>
+              <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Pending review</span>
+            </div>
+            <div class="small text-muted">admin · db01.corp</div>
+            <div class="small mt-1"><span class="src-tag">origin: fileA (same password)</span> <span class="text-muted">· still pending</span></div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Mark valid</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-lg-6">
+        <div class="panel h-100">
+          <div class="fw-semibold mb-2">What happens, step by step</div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">1</span><div>Migration marks every current credential pending.</div></div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">2</span><div>Identical entry in a file: gains an origin record, <strong>stays pending</strong>.</div></div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">3</span><div>Differing entry: new candidate in a duplicate group (as today). The group is resolved by choosing a winner; the winner becomes valid.</div></div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">4</span><div>Only a person leaves pending: <em>Mark valid</em>, or win a group.</div></div>
+          <hr>
+          <div class="small"><strong>Good:</strong> nothing is ever trusted by accident.<br>
+          <strong>Cost:</strong> you click through every credential, including ones that every file agrees on.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== OPTION B ===== -->
+  <div class="opt" id="opt-b">
+    <p class="mb-3"><strong>B. By hand, or when an identical entry arrives.</strong> A file entry with the same password counts as confirmation and clears pending automatically.</p>
+
+    <div class="row g-3">
+      <div class="col-12 col-lg-6">
+        <div class="panel h-100">
+          <div class="fw-semibold mb-2">Same credential, before and after importing fileA</div>
+          <div class="cred-row pending">
+            <div class="d-flex flex-wrap gap-2 justify-content-between">
+              <strong>prod-db-01</strong>
+              <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Pending review</span>
+            </div>
+            <div class="small text-muted">admin · db01.corp</div>
+          </div>
+          <div class="text-center text-muted my-1"><i class="bi bi-arrow-down"></i> identical entry in fileA</div>
+          <div class="cred-row valid">
+            <div class="d-flex flex-wrap gap-2 justify-content-between">
+              <strong>prod-db-01</strong>
+              <span class="badge bg-success"><i class="bi bi-check-lg"></i> Valid</span>
+            </div>
+            <div class="small text-muted">admin · db01.corp</div>
+            <div class="small mt-1"><span class="src-tag">origin: fileA (same password)</span> <span class="text-muted">· cleared by import</span></div>
+          </div>
+          <div class="mock-note mt-2">If fileA's entry had a different password: both go into a duplicate group (orange), and neither is valid until you pick.</div>
+          <div class="cred-row group mt-1">
+            <div class="d-flex flex-wrap gap-2 justify-content-between">
+              <strong>prod-db-02</strong>
+              <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> 2 versions to review</span>
+            </div>
+            <div class="small text-muted">password differs from fileA</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-lg-6">
+        <div class="panel h-100">
+          <div class="fw-semibold mb-2">What happens, step by step</div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">1</span><div>Migration marks every current credential pending.</div></div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">2</span><div>Identical entry in a file: gains an origin record and the credential becomes <strong>valid</strong> at once.</div></div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">3</span><div>Differing entry: duplicate group; the winner becomes valid.</div></div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">4</span><div>Anything no file mentions stays pending until <em>Mark valid</em>.</div></div>
+          <hr>
+          <div class="small"><strong>Good:</strong> least clicking; two files agreeing clears most of the vault.<br>
+          <strong>Risk:</strong> one wrong file can mark a wrong password as valid, which is the exact doubt you have now. Clearing is not reversible by the import itself.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== OPTION C ===== -->
+  <div class="opt" id="opt-c">
+    <p class="mb-3"><strong>C. By hand, identical entries counted.</strong> It stays pending until a person decides, but every identical entry adds an origin and shows as support ("2 files agree") so the decision is quick.</p>
+
+    <div class="row g-3">
+      <div class="col-12 col-lg-6">
+        <div class="panel h-100">
+          <div class="fw-semibold mb-2">Review screen after importing fileA and fileB</div>
+          <div class="cred-row pending">
+            <div class="d-flex flex-wrap gap-2 justify-content-between">
+              <strong>prod-db-01</strong>
+              <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Pending review</span>
+            </div>
+            <div class="small text-muted">admin · db01.corp</div>
+            <div class="support mt-1"><i class="bi bi-files"></i> 2 of 2 files agree (fileA, fileB), no file disagrees</div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Mark valid</button>
+            </div>
+          </div>
+          <div class="cred-row pending mt-2">
+            <div class="d-flex flex-wrap gap-2 justify-content-between">
+              <strong>vpn-gateway</strong>
+              <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Pending review</span>
+            </div>
+            <div class="small text-muted">ana · vpn.corp</div>
+            <div class="support mt-1"><i class="bi bi-files"></i> 1 of 2 files agree (fileA); fileB has no entry</div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Mark valid</button>
+            </div>
+          </div>
+          <div class="cred-row pending mt-2">
+            <div class="d-flex flex-wrap gap-2 justify-content-between">
+              <strong>old-printer</strong>
+              <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Pending review</span>
+            </div>
+            <div class="small text-muted">admin · print.corp</div>
+            <div class="small text-muted mt-1"><i class="bi bi-files"></i> in no file</div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Mark valid</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-lg-6">
+        <div class="panel h-100">
+          <div class="fw-semibold mb-2">What happens, step by step</div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">1</span><div>Migration marks every current credential pending.</div></div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">2</span><div>Identical entry: adds an origin and raises the "files agree" count. <strong>Stays pending.</strong></div></div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">3</span><div>Differing entry: duplicate group, as today.</div></div>
+          <div class="d-flex gap-2 mb-2"><span class="step-n">4</span><div>A person clears it with <em>Mark valid</em>. Optional later: a "Mark all that every file agrees on" bulk button.</div></div>
+          <hr>
+          <div class="small"><strong>Good:</strong> no automatic trust, and the screen tells you where the evidence is. Sort by "all files agree" to clear the easy ones first.<br>
+          <strong>Cost:</strong> a little more screen and a count query; still one decision per credential unless the bulk button is added.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel mt-3 small">
+    <div class="fw-semibold mb-1">Same in all three</div>
+    Existing credentials are never edited by an import. A credential's pending state is a new field, set for all current
+    credentials by one data migration. Tags (<span class="src-tag">vault_import:&lt;TAG&gt;</span>), file name, hash and the
+    other import metadata are unchanged from the earlier mockup.
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll('#tabs button').forEach(function (b) {
+    b.onclick = function () {
+      document.querySelectorAll('#tabs button').forEach(function (x) { x.classList.toggle('active', x === b); });
+      document.querySelectorAll('.opt').forEach(function (o) { o.classList.toggle('active', o.id === 'opt-' + b.dataset.opt); });
+    };
+  });
+</script>
+</body>
+</html>

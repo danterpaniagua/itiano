@@ -2,39 +2,42 @@
 
 ## Why
 
-Two or more diverged KeePass files are being merged into the vault, and the owner cannot yet tell which version of a credential is valid. Today an incoming entry that matches an existing credential with the same password is absorbed silently as an origin record, so it never reaches review, and the import cannot be told to put everything in front of a person. The single free-text source label also cannot describe an entry that comes from more than one place, and it is not filterable.
+Two or more diverged KeePass files are being merged into the vault, and the owner does not yet know which credentials, existing or imported, are valid. Today nothing in the vault says whether a credential has been checked, and an identical match is absorbed silently without any effect. The single free-text source label also cannot describe an entry that comes from more than one place, and it is not filterable.
 
 This change is the "service wide" part of the owner's tagging improvement request (the vault import front end). The "app wide" part (all of Itiano) is a separate backlog item: `.claude/deferred_tagging_improvements.md`.
 
 ## What Changes
 
-- Add a "Review all matches" switch to the KeePass import. When on, every entry that matches an existing credential (UUID first, then name + username + URL) becomes a new candidate in a pending duplicate group together with the existing credential, even if the password is the same. Review shows "same" or "different" as today, and the winner is chosen as today.
-- The switch is on by default. When off, the current rules apply (identical entries only gain an origin record).
-- Existing credentials are never edited by an import. Entries with no match are still created as new credentials, and decisions already made in a resolved group are still remembered.
+- Add a review state to every credential: `pending` or `valid`. A data migration sets every current credential to pending once, so all of them show a pending-review icon and can be filtered, until they are confirmed.
+- Credentials created by hand are valid. Credentials created by an import entry that matched nothing start pending, since nothing has confirmed them yet.
+- Confirm by agreement: when an import entry matches an existing credential with the same password, the credential becomes valid at once and gains an origin record. Its data is never edited.
+- A match with a different password keeps today's rule: a new candidate in a pending duplicate group. Choosing the winner makes it valid; "none is right" leaves every candidate pending. A credential that belongs to a pending group is not cleared by an identical entry.
+- Record who validated and when: every time a credential becomes valid, save the user who did it and the timestamp on the credential, and show them on the detail page. For an import, the user is the one who ran it.
+- Confirm by hand: a "Mark valid" action on the detail page and the list row, and in bulk on the existing multi-select. Each change is written to the changelog.
 - Replace the "Source label" field on the import page with "Source Tag": a multiselect of the source tags created by earlier imports, where new ones can also be created. At least one is required.
-- Store each source tag as a flat tag named `vault_import:<TAG>`. The system adds the prefix, so users select and type the name without it. Every credential an import creates gets all the selected source tags.
+- Store each source tag as a flat tag named `vault_import:<TAG>`. The system adds the prefix. Every credential an import creates gets all the selected source tags; existing credentials keep their tags.
 - The credential form rejects tags that start with `vault_import:`, so source tags cannot be forged or removed by hand.
-- The source file name and file hash are already stored per import (unique per user and hash). They stay as they are, and the preview and Migration tab keep showing them.
-- Update the import preview to show how many entries will go to review, and which source tags will be applied.
+- Save import metadata on the import record: the source tag names, file name, file hash (already stored, unique per user and hash), file format, file size, number of entries, and how many were created, identical or sent to review. The file itself is never stored.
+- Reject a file at upload, before parsing, when its hash was already imported by the user, with a message that names the earlier import.
+- Update the import preview to show the source tags and how many entries will be created, confirm existing credentials, or go to review.
 - Update the vault docs section, `.claude/feature_vault.md` and `docs/versions.md`.
 
-Out of scope: any change to the `Tag` model or a migration, a shared tag model across apps (see `.claude/deferred_tagging_improvements.md`), tag changes in the tickets app, merging fields between candidates, editing existing credentials from an import, new import formats, and changing which credentials count as a match.
+Out of scope: any change to the `Tag` model, a shared tag model across apps (see `.claude/deferred_tagging_improvements.md`), tag changes in the tickets app, merging fields between candidates, editing a credential's data from an import, a "review all matches" mode, new import formats, changing which credentials count as a match, and an automatic "mark all that every file agrees on" action.
 
 ## Capabilities
 
 ### New Capabilities
-- `vault-import-source-tags`: the Source Tag multiselect on import, the reserved `vault_import:` prefix, what tags an import applies, and the credential form rule that blocks the prefix.
+- `vault-import-source-tags`: the Source Tag multiselect on import, the reserved `vault_import:` prefix, the tags an import applies, the credential form rule that blocks the prefix, the import metadata kept on the import record, and the already-uploaded file check.
+- `vault-credential-review-state`: the pending and valid state of a credential, how it is set, how an import entry or a person clears it, its icon, filter and bulk action.
 
 ### Modified Capabilities
-- `vault-import-origins`: the source label requirement becomes source tags (file name and hash unchanged), and the "Nothing skipped silently" requirement gains the review-all-matches mode.
-- `vault-duplicate-review`: a group can hold candidates with the same password, and remembered decisions still apply.
-- `vault-credentials`: the "KeePass import preview" requirement shows the review count and the source tags, and the tag input rejects the reserved prefix.
-
-Dependency: `vault-import-origins` and `vault-duplicate-review` are created by change `v6-5-0`, which is implemented but not archived. `v6-5-0` must be archived (or its specs synced) before this change's modified deltas can be archived.
+- `vault-import-origins`: the source label requirement becomes source tags (file name and hash unchanged, duplicate file rejected at upload), and an identical match now also clears the pending state.
+- `vault-duplicate-review`: resolving a group sets the review state of its candidates.
+- `vault-credentials`: the "KeePass import preview" requirement shows the source tags and the three outcomes.
 
 ## Impact
 
-- Code: `vault/origins.py` (`classify` and `apply_entry` get the review-all mode), `vault/views.py` (`import_credentials`, `import_confirm`), `vault/forms.py` (reserved prefix check in tag input), `vault/templates/vault/import_form.html`, `import_preview.html`, and a small tag helper for the prefix.
-- Data: no migration. Source tags are rows in the existing `Tag` collection. `ImportSource.label` is kept as a column and is filled with the selected tag names, so the Migration tab and review screen keep working.
+- Code: `vault/models.py` (`Credential.review_state`, `validated_by` and `validated_at`, new `ImportSource` fields), two migrations in `vault/migrations/`, `vault/origins.py` (state set and cleared on import), `vault/review.py` (winner becomes valid), `vault/views.py` and `vault/urls.py` (import, mark valid, list filter), `vault/forms.py` (reserved prefix), `vault/tags.py` (new), templates for import, preview, list, detail and docs.
+- Data: three new fields on `Credential` (state, validator, timestamp) plus a data migration that sets every current credential to pending. This touches the whole `vault_credential` collection once: check its row count before running in production. New `ImportSource` fields have defaults.
 - Security: no new secrets are handled. Source tag names are visible wherever the tagged credential is visible, like any other tag.
-- Docs: `vault/templates/vault/docs.html`, `.claude/feature_vault.md`, `docs/versions.md`, and an ASCII preview of the import page and preview step, to be approved before any template change.
+- Docs: `vault/templates/vault/docs.html`, `.claude/feature_vault.md`, `docs/versions.md`, and mockups `docs/mockup/mockup_vault_import_source_tags.html` and `docs/mockup/mockup_vault_pending_review_clear_options.html`.
