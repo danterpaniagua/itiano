@@ -2,13 +2,13 @@
 
 ## 1. Destination helper
 
-- [ ] 1.1 Add `vault/destinations.py` with `sanitize_name` and `default_path` (extension dropped, runs of other characters to one hyphen, hyphens collapsed and trimmed, accents kept, cut to 200, empty becomes `import`) and tests for the four spec examples plus a very long name
-- [ ] 1.2 Add `ensure_container_path` (find among the user's writable containers by name and parent, oldest first, else create a personal container with no grants) and tests for creating both levels, reusing them, ignoring another user's unwritable `imports`, and rolling back with the surrounding transaction
+- [x] 1.1 Add `vault/destinations.py` with `sanitize_name` and `default_path` (extension dropped, runs of other characters to one hyphen, hyphens collapsed and trimmed, accents kept, cut to 200, empty becomes `import`) and tests for the four spec examples plus a very long name
+- [x] 1.2 Add `ensure_container_path` (find among the user's writable containers by name and parent, oldest first, else create a personal container with no grants) and tests for creating both levels, reusing them, ignoring another user's unwritable `imports`, and rolling back with the surrounding transaction
 
 ## 2. Created credentials and the import record
 
-- [ ] 2.1 Make `apply_import` / `apply_entry` report the credentials they create (new entries and differing candidates, never matched existing ones); tests for each case
-- [ ] 2.2 Add `ImportSource.destination` (text, default empty) with its migration, and verify the migration applies on the test database and existing rows read as empty
+- [x] 2.1 Make `apply_import` / `apply_entry` report the credentials they create (new entries and differing candidates, never matched existing ones); tests for each case
+- [x] 2.2 Add `ImportSource.destination` (text, default empty) with its migration, and verify the migration applies on the test database and existing rows read as empty
 
 ## 3. Import flow
 

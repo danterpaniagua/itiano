@@ -262,6 +262,7 @@ class ImportSource(models.Model):
     new_count = models.PositiveIntegerField(default=0)
     identical_count = models.PositiveIntegerField(default=0)
     review_count = models.PositiveIntegerField(default=0)
+    destination = models.CharField(max_length=500, blank=True)   # v6.7.2: container path the credentials went to
     imported_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

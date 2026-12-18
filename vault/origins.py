@@ -157,14 +157,20 @@ def _create_credential(user, entry):
     return credential
 
 
-def apply_entry(user, source, entry, cache=None):
-    """Store one confirmed entry. Nothing is ever skipped: it becomes a credential, or an origin of one."""
+def apply_entry(user, source, entry, cache=None, created=None):
+    """Store one confirmed entry. Nothing is ever skipped: it becomes a credential, or an origin of one.
+
+    When `created` is a list, every credential this entry creates (a new entry, or a differing candidate) is
+    appended to it; credentials the entry only matched are never added.
+    """
     result = classify(user, entry, cache)
     outcome, target, member = result['outcome'], result['target'], result['member']
 
     if outcome == OUTCOME_NEW:
         credential = _create_credential(user, entry)
         _add_origin(credential, source, entry)
+        if created is not None:
+            created.append(credential)
         return OUTCOME_NEW
 
     if outcome == OUTCOME_IDENTICAL:
@@ -192,13 +198,16 @@ def apply_entry(user, source, entry, cache=None):
     credential = _create_credential(user, entry)
     Credential.objects.filter(pk=credential.pk).update(duplicate_group=group)
     _add_origin(credential, source, entry)
+    if created is not None:
+        created.append(credential)
     return OUTCOME_DIFFERING
 
 
 @transaction.atomic
-def apply_import(user, source, entries):
+def apply_import(user, source, entries, created=None):
+    """Apply every entry; `created`, when given, collects the credentials the import creates (see apply_entry)."""
     cache = {}
     counts = {OUTCOME_NEW: 0, OUTCOME_IDENTICAL: 0, OUTCOME_DIFFERING: 0}
     for entry in entries:
-        counts[apply_entry(user, source, entry, cache)] += 1
+        counts[apply_entry(user, source, entry, cache, created)] += 1
     return counts

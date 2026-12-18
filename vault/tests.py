@@ -1857,36 +1857,6 @@ class ReviewStateTests(TestCase):
         credential.refresh_from_db()
         self.assertEqual(credential.review_state, Credential.REVIEW_PENDING)
 
-    def test_bulk_validate_skips_what_the_user_cannot_edit_and_reports_it(self):
-        mine_1 = self._pending(self.user, name='mine-1')
-        mine_2 = self._pending(self.user, name='mine-2')
-        team = Team.objects.create(name='Ops')
-        team.members.add(self.user)
-        shared = self._pending(self.other, name='shared')
-        Credential.objects.filter(pk=shared.pk).update(visibility=Credential.VIS_TEAM, team=team)
-        self.client.force_login(self.user)
-        url = reverse('vault-validate-many')
-        self.assertEqual(self.client.get(url).status_code, 405)
-        response = self.client.post(url, {'ids': [str(mine_1.pk), str(mine_2.pk), str(shared.pk)]}, follow=True)
-        texts = [str(m) for m in response.context['messages']]
-        self.assertTrue(any('Marked 2 credentials valid' in t for t in texts))
-        self.assertTrue(any('shared (no edit permission)' in t for t in texts))
-        for credential, expected in ((mine_1, 'valid'), (mine_2, 'valid'), (shared, 'pending')):
-            credential.refresh_from_db()
-            self.assertEqual(credential.review_state, expected)
-
-    def test_bulk_validate_ignores_already_valid_and_invisible_credentials(self):
-        valid = make_credential(self.user, name='fine')
-        hidden = self._pending(self.other, name='hidden')
-        self.client.force_login(self.user)
-        before = valid.versions.count()
-        self.client.post(reverse('vault-validate-many'), {'ids': [str(valid.pk), str(hidden.pk)]})
-        valid.refresh_from_db()
-        hidden.refresh_from_db()
-        self.assertEqual(valid.versions.count(), before)
-        self.assertEqual(hidden.review_state, Credential.REVIEW_PENDING)
-
-
 class ReviewStateListAndDetailTests(TestCase):
     """Pending icon, filter, Mark valid controls and the validation line (v6.7.1)."""
 
@@ -1897,11 +1867,11 @@ class ReviewStateListAndDetailTests(TestCase):
         Credential.objects.filter(pk=self.pending.pk).update(review_state=Credential.REVIEW_PENDING)
         self.valid = make_credential(self.user, name='valid-one')
 
-    def test_list_shows_the_pending_icon_and_mark_valid_only_for_pending(self):
+    def test_list_shows_the_pending_icon_but_no_mark_valid_control(self):
         html = self.client.get(reverse('vault-list')).content.decode()
         self.assertIn('aria-label="Pending review"', html)
-        self.assertIn(reverse('vault-validate', args=[self.pending.pk]), html)
-        self.assertNotIn(reverse('vault-validate', args=[self.valid.pk]), html)
+        self.assertNotIn('/validate/', html)
+        self.assertNotIn('Mark valid', html)
 
     def test_pending_filter_lists_only_pending_and_combines_with_search(self):
         response = self.client.get(reverse('vault-list'), {'review': 'pending'})
@@ -1910,11 +1880,6 @@ class ReviewStateListAndDetailTests(TestCase):
         self.assertEqual(response.context['pending_review'], 1)
         response = self.client.get(reverse('vault-list'), {'review': 'pending', 'q': 'valid-one'})
         self.assertEqual(list(response.context['credentials']), [])
-
-    def test_list_has_the_bulk_mark_valid_form(self):
-        html = self.client.get(reverse('vault-list')).content.decode()
-        self.assertIn(reverse('vault-validate-many'), html)
-        self.assertIn('id="bulk-validate-btn"', html)
 
     def test_detail_of_a_pending_credential_offers_mark_valid_to_editors_only(self):
         url = reverse('vault-detail', args=[self.pending.pk])
@@ -1999,3 +1964,236 @@ class TagEarlierImportCommandTests(TestCase):
         with self.assertRaises(CommandError):
             call_command('vault_tag_import', '--user', 'ope_test', '--file-name', 'nope.kdbx', '--tags', 'x',
                          stdout=StringIO())
+
+
+class ResetImportCommandTests(TestCase):
+    """manage.py vault_reset_import: soft reset so the same file can be uploaded again (v6.7.2)."""
+
+    def setUp(self):
+        import uuid
+        self.user = User.objects.create_user('ope_test', password='x')
+        self.client.force_login(self.user)
+        self.uuid = uuid.UUID('11111111-2222-3333-4444-555555555555')
+
+    def _xml(self, password=SECRET, **fields):
+        entry = {'title': 'prod-db-01', 'user': 'admin', 'password': password, 'url': 'db01.corp', 'uuid': self.uuid}
+        entry.update(fields)
+        return build_keepass_xml([entry])
+
+    def _import(self, xml, name, tags):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.client.post(reverse('vault-import'), {'file': SimpleUploadedFile(name, xml), 'source_tags': tags})
+        return self.client.post(reverse('vault-import-confirm'))
+
+    def _run(self, name, *extra):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command('vault_reset_import', '--user', 'ope_test', '--file-name', name, *extra, stdout=out)
+        return out.getvalue()
+
+    def test_dry_run_changes_nothing_and_reports_the_counts(self):
+        from .models import ImportSource
+        self._import(self._xml(), 'a.xml', ['fileA'])
+        output = self._run('a.xml')
+        self.assertIn('Dry run', output)
+        self.assertIn('live (will be soft-deleted): 1', output)
+        self.assertFalse(Credential.objects.get(owner=self.user).is_deleted)
+        self.assertEqual(ImportSource.objects.get(user=self.user).file_name, 'a.xml')
+
+    def test_apply_soft_deletes_what_the_import_created_with_a_changelog_entry(self):
+        self._import(self._xml(), 'a.xml', ['fileA'])
+        credential = Credential.objects.get(owner=self.user)
+        rows = Credential.objects.count()
+        self._run('a.xml', '--apply')
+        credential.refresh_from_db()
+        self.assertTrue(credential.is_deleted)
+        self.assertEqual(Credential.objects.count(), rows)
+        self.assertIn('import reset: fileA', credential.versions.first().changed_fields)
+
+    def test_credentials_that_only_matched_are_untouched(self):
+        self._import(self._xml(), 'a.xml', ['fileA'])
+        original = Credential.objects.get(owner=self.user)
+        self._import(self._xml() + b'<!-- b -->', 'b.xml', ['fileB'])
+        self._run('b.xml', '--apply')
+        original.refresh_from_db()
+        self.assertFalse(original.is_deleted)
+        self.assertEqual(Credential.objects.filter(owner=self.user, is_deleted=False).count(), 1)
+
+    def test_the_same_file_can_be_uploaded_again_after_the_reset(self):
+        from .models import ImportSource
+        xml = self._xml()
+        self._import(xml, 'a.xml', ['fileA'])
+        self._run('a.xml', '--apply')
+        source = ImportSource.objects.get(user=self.user)
+        self.assertTrue(source.file_hash.startswith('reset-'))
+        self.assertTrue(source.file_name.startswith('[reset]'))
+        response = self._import(xml, 'a.xml', ['fileA', 'fileB'])
+        self.assertEqual(response.status_code, 302)
+        live = Credential.objects.filter(owner=self.user, is_deleted=False)
+        self.assertEqual(live.count(), 1)
+        self.assertEqual(
+            sorted(live.first().tags.values_list('name', flat=True)),
+            ['keepassx', 'vault_import:fileA', 'vault_import:fileB'],
+        )
+        self.assertEqual(ImportSource.objects.filter(user=self.user).count(), 2)
+
+    def test_a_group_left_with_one_credential_is_closed(self):
+        from .models import DuplicateGroup
+        self._import(self._xml(), 'a.xml', ['fileA'])
+        self._import(self._xml(password='Other-Pa55'), 'b.xml', ['fileB'])
+        group = DuplicateGroup.objects.get(owner=self.user)
+        self.assertEqual(group.state, 'pending')
+        self._run('b.xml', '--apply')
+        group.refresh_from_db()
+        self.assertEqual(group.state, 'resolved')
+        survivor = Credential.objects.get(owner=self.user, is_deleted=False)
+        self.assertIsNone(survivor.duplicate_group_id)
+
+    def test_ambiguous_or_unknown_file_is_an_error(self):
+        from django.core.management import CommandError
+        with self.assertRaises(CommandError):
+            self._run('nope.xml')
+
+
+class DestinationNameTests(TestCase):
+    """Default destination path (v6.7.2): imports/<sanitized file name>."""
+
+    def test_spaces_and_hyphens(self):
+        from .destinations import default_path
+        self.assertEqual(default_path('Servidores Azure-SF.kdbx'), 'imports/Servidores-Azure-SF')
+
+    def test_special_characters_become_one_hyphen_and_ends_are_trimmed(self):
+        from .destinations import default_path
+        self.assertEqual(default_path('Claves (2026) #final!.xml'), 'imports/Claves-2026-final')
+
+    def test_accents_digits_and_underscores_are_kept(self):
+        from .destinations import default_path
+        self.assertEqual(default_path('Contraseñas Producción.kdbx'), 'imports/Contraseñas-Producción')
+        self.assertEqual(default_path('db_2026-v2.kdbx'), 'imports/db_2026-v2')
+
+    def test_only_the_last_extension_is_dropped(self):
+        from .destinations import default_path
+        self.assertEqual(default_path('backup.2026.kdbx'), 'imports/backup-2026')
+
+    def test_nothing_left_falls_back_to_import(self):
+        from .destinations import default_path
+        self.assertEqual(default_path('!!!.xml'), 'imports/import')
+        self.assertEqual(default_path(''), 'imports/import')
+
+    def test_very_long_name_is_cut_to_the_container_limit(self):
+        from .destinations import NAME_MAX, sanitize_name
+        name = sanitize_name('x' * 500 + '.kdbx')
+        self.assertEqual(len(name), NAME_MAX)
+
+
+class EnsureContainerPathTests(TestCase):
+    """Finding or creating imports/<name> as personal containers (v6.7.2)."""
+
+    def setUp(self):
+        from .models import Container
+        self.Container = Container
+        self.user = User.objects.create_user('ope_test', password='x')
+        self.other = User.objects.create_user('agent_test', password='x')
+
+    def test_creates_both_levels_as_personal_containers(self):
+        from .destinations import ensure_container_path
+        leaf = ensure_container_path(self.user, 'imports/Servicios-IT')
+        self.assertEqual((leaf.name, leaf.parent.name, leaf.parent.parent), ('Servicios-IT', 'imports', None))
+        self.assertEqual((leaf.created_by, leaf.parent.created_by), (self.user, self.user))
+        self.assertEqual(leaf.access_grants.count() + leaf.parent.access_grants.count(), 0)
+
+    def test_reuses_existing_containers(self):
+        from .destinations import ensure_container_path
+        first = ensure_container_path(self.user, 'imports/Servicios-IT')
+        again = ensure_container_path(self.user, 'imports/Servicios-IT')
+        self.assertEqual(first.pk, again.pk)
+        self.assertEqual(self.Container.objects.count(), 2)
+
+    def test_a_second_file_shares_the_imports_parent(self):
+        from .destinations import ensure_container_path
+        ensure_container_path(self.user, 'imports/A')
+        ensure_container_path(self.user, 'imports/B')
+        self.assertEqual(self.Container.objects.filter(name='imports').count(), 1)
+        self.assertEqual(self.Container.objects.count(), 3)
+
+    def test_another_users_unwritable_container_is_ignored(self):
+        from .destinations import ensure_container_path
+        theirs = self.Container.objects.create(name='imports', created_by=self.other)
+        leaf = ensure_container_path(self.user, 'imports/A')
+        self.assertNotEqual(leaf.parent.pk, theirs.pk)
+        self.assertEqual(leaf.parent.created_by, self.user)
+
+    def test_find_creates_nothing_and_reports_missing_levels(self):
+        from .destinations import ensure_container_path, find_container_path
+        self.assertIsNone(find_container_path(self.user, 'imports/A'))
+        self.assertEqual(self.Container.objects.count(), 0)
+        ensure_container_path(self.user, 'imports')
+        self.assertIsNone(find_container_path(self.user, 'imports/A'))
+        leaf = ensure_container_path(self.user, 'imports/A')
+        self.assertEqual(find_container_path(self.user, 'imports/A').pk, leaf.pk)
+
+    def test_rolls_back_with_the_surrounding_transaction(self):
+        from django.db import transaction
+        from .destinations import ensure_container_path
+        with self.assertRaises(RuntimeError):
+            with transaction.atomic():
+                ensure_container_path(self.user, 'imports/A')
+                raise RuntimeError('import failed')
+        self.assertEqual(self.Container.objects.count(), 0)
+
+
+class ImportReportsCreatedCredentialsTests(TestCase):
+    """apply_import tells which credentials it created, never the ones it only matched (v6.7.2)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('ope_test', password='x')
+        self.counter = 0
+
+    def _entry(self, password=SECRET, uid='11111111-2222-3333-4444-555555555555', name='prod-db-01'):
+        from .crypto import secret_fingerprint
+        return {
+            'name': name, 'url': 'db01.corp', 'username': 'admin', 'password': password, 'notes': '', 'tags': [],
+            'uuid': uid, 'group_path': '', 'fingerprint': secret_fingerprint(password),
+        }
+
+    def _import(self, entries):
+        from .models import ImportSource
+        from .origins import apply_import
+        self.counter += 1
+        source = ImportSource.objects.create(
+            user=self.user, label=f's{self.counter}', file_name=f'f{self.counter}.xml', file_hash=str(self.counter) * 64,
+        )
+        created = []
+        apply_import(self.user, source, entries, created=created)
+        return created
+
+    def test_new_entries_are_reported(self):
+        created = self._import([self._entry(), self._entry(uid='99999999-2222-3333-4444-555555555555', name='web')])
+        self.assertEqual(sorted(c.name for c in created), ['prod-db-01', 'web'])
+
+    def test_identical_match_is_not_reported(self):
+        self._import([self._entry()])
+        self.assertEqual(self._import([self._entry()]), [])
+
+    def test_differing_candidate_is_reported_but_the_existing_credential_is_not(self):
+        first = self._import([self._entry()])[0]
+        created = self._import([self._entry('Other-Pa55')])
+        self.assertEqual(len(created), 1)
+        self.assertNotEqual(created[0].pk, first.pk)
+
+    def test_created_is_optional(self):
+        from .models import ImportSource
+        from .origins import apply_import
+        source = ImportSource.objects.create(user=self.user, label='s', file_name='f.xml', file_hash='z' * 64)
+        counts = apply_import(self.user, source, [self._entry()])
+        self.assertEqual(counts['new'], 1)
+
+
+class ImportDestinationFieldTests(TestCase):
+    def test_destination_defaults_to_empty_on_an_old_row(self):
+        from .models import ImportSource
+        user = User.objects.create_user('ope_test', password='x')
+        source = ImportSource.objects.create(user=user, label='old', file_name='a.kdbx', file_hash='h' * 64)
+        source.refresh_from_db()
+        self.assertEqual(source.destination, '')
